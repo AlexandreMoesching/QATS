@@ -77,6 +77,55 @@ test_that("zero off-diagonal transitions are never used", {
   }
 })
 
+test_that("the grid check runs with zero probabilities; R and C++ agree", {
+  models <- list(
+    par_uniform(n = 600, m = 3, stay = 0.97, seed = 3),
+    {
+      set.seed(6)
+      sample.HMM(n = 1500, m = 3, Pi = c(0.5, 0.5, 0),
+                 pp = matrix(c(0.97, 0.02, 0.5, 0.02, 0.97, 0.5, 0.01, 0.01, 0), 3, 3),
+                 emi.param = list(mu = c(0, 2, 8), sigma = rep(0.5, 3)))
+    },
+    {
+      set.seed(2)
+      sample.HMM(n = 1500, m = 3, Pi = c(1, 0, 0),
+                 pp = matrix(c(0.98, 0, 0.02, 0.02, 0.98, 0, 0, 0.02, 0.98), 3, 3),
+                 emi.param = list(mu = 1:3, sigma = rep(0.6, 3)))
+    })
+  for (par in models) {
+    vit <- Viterbi.CPP(par)$logp
+    for (G in c(32L, 100000L)) {
+      a <- qats(par, check = G)
+      b <- qats(par, check = G, engine = "R")
+      expect_identical(a$segments, b$segments)
+      expect_equal(a$logp, b$logp, tolerance = 1e-9)
+      expect_true(is.finite(a$logp))
+      expect_lte(a$logp, vit + 1e-8)
+      n <- par$n
+      expect_true(all(par$pp[cbind(a$path[-n], a$path[-1])] > 0))
+    }
+  }
+})
+
+test_that("the grid check recovers missed segments with zero transitions", {
+  # A sticky normal state 2 and short visits to states 1 and 3; direct jumps
+  # between 1 and 3 are impossible (as in the aCGH example).
+  pp <- rbind(c(0.95, 0.05, 0), c(0.0005, 0.999, 0.0005), c(0, 0.05, 0.95))
+  short <- function(G) {
+    vapply(1:6, function(s) {
+      set.seed(700 + s)
+      par <- sample.HMM(n = 20001, m = 3, pp = pp, Pi = c(0, 1, 0),
+                        emi.param = list(mu = c(-1, 0, 1), sigma = rep(0.25, 3)))
+      Viterbi.CPP(par)$logp - qats(par, check = G)$logp
+    }, numeric(1))
+  }
+  base  <- short(0L)
+  check <- short(100000L)
+  expect_true(all(check >= -1e-6))
+  expect_gt(sum(base), 100)
+  expect_lt(sum(check), sum(base) / 4)
+})
+
 test_that("path log-probabilities agree with a direct sum", {
   par <- par_uniform(n = 300, m = 3, stay = 0.9, seed = 2)
   xx  <- Viterbi.CPP(par)$xx

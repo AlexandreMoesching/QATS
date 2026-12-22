@@ -164,7 +164,7 @@ struct Options {
                          //   ordered pair of states (one search per pair)
   int check = 0;       // before accepting a window as constant, look for a
                        //   segment of another state on a grid of `check`
-                       //   points (0: no check; models without zeros only)
+                       //   points (0: no check)
 };
 
 // Buffers of length m used by the score maps
@@ -451,6 +451,49 @@ inline Best<Plain> grid_check(const Model& M, const Window& w, int a, int G,
   return best;
 }
 
+// The same check for models with zero probabilities. Scores are pairs (number
+// of zero factors, log of the other factors), compared lexicographically: they
+// form a totally ordered group, so the largest increase of D between two grid
+// points is again found with a running minimum. The comparisons are exact.
+inline Best<Zeros> grid_check(const Model& M, const Window& w, int a, int G,
+                              Scratch<Zeros>& s) {
+  Best<Zeros> best;
+  const int L = w.size();
+  if (G > L) G = L;
+  auto cum = [&](int i, int k) { return k > 0 ? M.emis<Zeros>(i, 0, k - 1) : Zeros::zero(); };
+  auto gt = [](const Score& x, const Score& y) {
+    return x.z < y.z || (x.z == y.z && x.v > y.v);
+  };
+  for (int b = 0; b < M.m; b++) {
+    if (b == a) continue;
+    auto D = [&](int k) {
+      const Score u = cum(b, k) + Zeros::stay(M.lq(b, b), k);
+      const Score v = cum(a, k) + Zeros::stay(M.lq(a, a), k);
+      return Score{u.z - v.z, u.v - v.v};
+    };
+    Score dmin = D(w.l), gain = Zeros::none();
+    int kmin = w.l, c1 = -1, c2 = -1;
+    for (int g = 1; g <= G; g++) {
+      const int k = w.l + static_cast<int>((static_cast<long long>(g) * L) / G);
+      const Score d = D(k);
+      const Score inc{d.z - dmin.z, d.v - dmin.v};
+      if (gt(inc, gain)) { gain = inc; c1 = kmin; c2 = k; }
+      if (gt(dmin, d)) { dmin = d; kmin = k; }
+    }
+    if (c1 < 0 || (c1 == w.l && c2 == w.r + 1)) continue;  // none, or constant b
+    Best<Zeros> c;
+    if (c1 == w.l) {
+      c = arg_h2<Zeros>(M, w, c2, s);
+    } else if (c2 == w.r + 1) {
+      c = arg_h2<Zeros>(M, w, c1, s);
+    } else {
+      c = arg_h3<Zeros>(M, w, c1, c2, s);
+    }
+    if (better(c.h, best.h)) best = c;
+  }
+  return best;
+}
+
 // First observation t in l..r with f_i(y_t) = 0, or -1 if there is none, by
 // binary search on the non-decreasing counts ZZ(i, .)
 inline int first_zero(const Model& M, int i, int l, int r) {
@@ -540,12 +583,10 @@ void decode_t(const Model& M, const Options& opts, const std::vector<int>& init_
         }
       }
     }
-    if constexpr (std::is_same<T, Plain>::value) {
-      if (opts.check > 0 && M.m >= 2 && w.size() >= 3 &&
-          !(split.n_cp > 0 && better(split.h, one.h))) {
-        const Best<T> c = grid_check(M, w, one.i[0], opts.check, s);
-        if (c.n_cp > 0 && better(c.h, one.h)) split = c;
-      }
+    if (opts.check > 0 && M.m >= 2 && w.size() >= 3 &&
+        !(split.n_cp > 0 && better(split.h, one.h))) {
+      const Best<T> c = grid_check(M, w, one.i[0], opts.check, s);
+      if (c.n_cp > 0 && better(c.h, one.h)) split = c;
     }
     if (split.n_cp > 0 && better(split.h, one.h)) {
       if (split.n_cp == 1) {

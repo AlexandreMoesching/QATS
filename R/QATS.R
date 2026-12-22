@@ -165,9 +165,7 @@ QATS.R <- function(par,
 #'   of the decoded path.
 #' @keywords internal
 .qats_reference <- function(par, opts, SS) {
-  # The grid check runs only for models without zero probabilities, as in C++
-  check <- isTRUE(opts$check > 0L) && par$m >= 2L && is.null(par$ZZ) &&
-    all(par$logPi > -Inf) && all(par$qq > -Inf)
+  check <- isTRUE(opts$check > 0L) && par$m >= 2L
   pending <- lapply(rev(seq_len(nrow(SS))), function(u) SS[u, ])
   left <- integer(0)
   state <- integer(0)
@@ -578,18 +576,40 @@ OSH3_k0 <- function(k0, l, r, x0, par, opts) {
 .grid_check <- function(l, r, x0, a, G, par) {
   L <- r - l + 1L
   G <- min(G, L)
+  # Models with zero probabilities (the Zeros scores of the C++ core): scores
+  # are pairs (zero count, log of the rest), compared lexicographically
+  zeros <- !is.null(par$ZZ) || any(par$logPi == -Inf) || any(par$qq == -Inf)
   cum <- function(i, k) if (k > 1L) par$GG[i, k - 1L] else 0
+  cumz <- function(i, k) {
+    if (k <= 1L) return(c(0, 0))
+    c(if (is.null(par$ZZ)) 0 else par$ZZ[i, k - 1L], par$GG[i, k - 1L])
+  }
+  stay <- function(i, steps) {
+    if (par$qq[i, i] == -Inf) c(steps, 0) else c(0, steps * par$qq[i, i])
+  }
+  gt <- function(x, y) x[1L] < y[1L] || (x[1L] == y[1L] && x[2L] > y[2L])
   best <- NULL
   for (b in seq_len(par$m)) {
     if (b == a) next
-    slope <- par$qq[b, b] - par$qq[a, a]
-    D <- function(k) cum(b, k) - cum(a, k) + slope * (k - 1L)
-    dmin <- D(l); kmin <- l; gain <- -Inf; c1 <- -1L; c2 <- -1L
-    for (g in seq_len(G)) {
-      k <- l + (g * L) %/% G
-      d <- D(k)
-      if (d - dmin > gain) { gain <- d - dmin; c1 <- kmin; c2 <- k }
-      if (d < dmin) { dmin <- d; kmin <- k }
+    if (zeros) {
+      D <- function(k) (cumz(b, k) + stay(b, k - 1L)) - (cumz(a, k) + stay(a, k - 1L))
+      dmin <- D(l); kmin <- l; gain <- c(Inf, 0); c1 <- -1L; c2 <- -1L
+      for (g in seq_len(G)) {
+        k <- l + (g * L) %/% G
+        d <- D(k)
+        if (gt(d - dmin, gain)) { gain <- d - dmin; c1 <- kmin; c2 <- k }
+        if (gt(dmin, d)) { dmin <- d; kmin <- k }
+      }
+    } else {
+      slope <- par$qq[b, b] - par$qq[a, a]
+      D <- function(k) cum(b, k) - cum(a, k) + slope * (k - 1L)
+      dmin <- D(l); kmin <- l; gain <- -Inf; c1 <- -1L; c2 <- -1L
+      for (g in seq_len(G)) {
+        k <- l + (g * L) %/% G
+        d <- D(k)
+        if (d - dmin > gain) { gain <- d - dmin; c1 <- kmin; c2 <- k }
+        if (d < dmin) { dmin <- d; kmin <- k }
+      }
     }
     if (c1 < 0L || (c1 == l && c2 == r + 1L)) next
     cd <- if (c1 == l) argH2(l, c2, r, x0, par) else

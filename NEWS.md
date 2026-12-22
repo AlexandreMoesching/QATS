@@ -21,7 +21,9 @@
   simulations with n = 1e5 (18 settings), `check = 64` reduced the
   log-likelihood shortfall to Viterbi by a median factor of 11 (2.5 to 190;
   unchanged in one setting where it was already small), for up to 17% more
-  windows.
+  windows. The check also runs for models with zero probabilities, with
+  scores that count zero factors (compared lexicographically); a value at
+  least the length of the sequence checks every point.
 * `pairwise = TRUE`: the search for two segments runs one optimistic search
   per ordered pair of states, whose searched function has fewer local
   maxima. Same order of cost.

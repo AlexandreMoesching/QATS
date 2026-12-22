@@ -54,8 +54,10 @@ algorithm of the paper).}
 accepted as constant is first checked for a segment of another state on
 a grid of \eqn{G} points, at a cost of \eqn{O(mG + m^2)} per window;
 this finds short segments that the optimistic search misses (any segment
-longer than about \eqn{2/G} of the window). Only for models without
-zero probabilities. Default 0 (no check, the algorithm of the paper).}
+longer than about \eqn{2/G} of the window). A value at least the
+length of the sequence checks every point, at a cost of \eqn{O(m L)}
+per window of length \eqn{L}. Default 0 (no check, the algorithm of the
+paper).}
 }
 \value{
 An object of class \code{"qats"}, a list with
