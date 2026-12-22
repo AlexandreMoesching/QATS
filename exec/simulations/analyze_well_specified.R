@@ -1,6 +1,8 @@
 # analyze_well_specified.R — Analysis and plots for the well-specified study.
 #
-# Reads the Parquet output from run_well_specified.R and produces:
+# Reads the two Parquet outputs of run_well_specified.R (accuracy: all
+# replications, run in parallel; timing: fewer replications, run one at a
+# time) and produces:
 #   1. Plot_Time_Ratios.pdf         — Median time ratios across all settings
 #   2. Plot_Time_Ratios_Bands.pdf   — Time ratios with 10-90% bands (n = 1e6+1)
 #   3. Plot_Errors.pdf              — l0 and l2 errors (n = 1e6+1)
@@ -18,24 +20,27 @@ library(ggh4x)
 
 # ── A. Load data ─────────────────────────────────────────────────────────────
 
-parquet_file <- list.files("data", pattern = "^well_specified_.*\\.parquet$",
-                           full.names = TRUE) |>
-  sort() |>
-  tail(1)
-
-message("Loading ", parquet_file)
-df_raw <- read_parquet(parquet_file)
+latest <- function(mode) {
+  list.files("data", pattern = paste0("^well_specified_", mode, "_.*\\.parquet$"),
+             full.names = TRUE) |>
+    sort() |>
+    tail(1)
+}
+to_long <- function(d) {
+  d |>
+    mutate(run_ID = row_number()) |>
+    pivot_longer(
+      cols = matches("^(time|l0|l1|l2)_"),
+      names_to = c("measurement", "method"),
+      names_sep = "_"
+    ) |>
+    mutate(p = K / (n - 1))
+}
+message("Loading ", latest("timing"), " and ", latest("accuracy"))
+df   <- to_long(read_parquet(latest("timing")))    # times (and their errors)
+df_a <- to_long(read_parquet(latest("accuracy")))  # errors, all replications
 
 # ── B. Pivot and summarise ───────────────────────────────────────────────────
-
-df <- df_raw |>
-  mutate(run_ID = row_number()) |>
-  pivot_longer(
-    cols = time_Viterbi:l2_QATS,
-    names_to = c("measurement", "method"),
-    names_sep = "_"
-  ) |>
-  mutate(p = K / (n - 1))
 
 # Time ratios (method vs method)
 df_times <- df |>
@@ -56,7 +61,7 @@ df_times <- df |>
   )
 
 # Error metrics
-df_errors <- df |>
+df_errors <- df_a |>
   filter(measurement != "time") |>
   pivot_wider(names_from = method) |>
   mutate(
@@ -67,7 +72,8 @@ df_errors <- df |>
   pivot_longer(c(Viterbi, PMAP, QATS,
                  `QATS - Viterbi`, `QATS - PMAP`, `PMAP - Viterbi`),
                names_to = "name") |>
-  mutate(value = value * if_else(measurement == "l2", sqrt(n), 1)) |>
+  # (Before 1.5, lp_norm() returned sqrt(sum) / n for p = 2, which this
+  # script corrected by a factor sqrt(n); it now returns the RMS directly.)
   group_by(n, m, K, sigma, p, measurement, name) |>
   summarise(
     q10 = quantile(value, 0.1),

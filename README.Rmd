@@ -23,9 +23,9 @@ knitr::opts_chunk$set(
 
 **QATS** (Quick Adaptive Ternary Segmentation) is an R package for decoding hidden Markov models (HMMs) in polylogarithmic time in the sequence length and quadratic time in the number of states.
 
-Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. Once the cumulative sums of the log emission densities are available, QATS decodes a sequence with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining a divide-and-conquer strategy with an adaptive ternary segmentation step. On long sequences with few change points this makes it orders of magnitude faster than Viterbi, with nearly the same decoded paths.
+Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. Once the cumulative sums of the log emission densities are available, QATS decodes a sequence with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining a divide-and-conquer strategy with an adaptive ternary segmentation step. On long sequences with few change points this makes it much faster than Viterbi (at $n = 10^6$, about 100 times with a single change point and 20 to 40 times with ten), with nearly the same decoded paths. When the hidden state changes often, roughly more than once per thousand observations, Viterbi is faster (see the [scaling study](#scaling-study)).
 
-> Moesching, A., Li, H. and Munk, A. (2025). Quick Adaptive Ternary Segmentation for decoding hidden Markov models. *Journal of Computational and Graphical Statistics*. [doi:10.1080/10618600.2025.2572328](https://doi.org/10.1080/10618600.2025.2572328)
+> Mösching, A., Li, H. and Munk, A. (2026). Quick Adaptive Ternary Segmentation: An Efficient Decoding Procedure for Hidden Markov Models. *Journal of Computational and Graphical Statistics*, 35(2), 865–879. [doi:10.1080/10618600.2025.2572328](https://doi.org/10.1080/10618600.2025.2572328)
 
 The package also provides C++ implementations of the Viterbi algorithm, pointwise MAP (PMAP), the generalized risk-based classifier of [Lember and Koloydenko (2014)](https://dl.acm.org/doi/10.5555/2627435.2627436), and the K-segmentation approach of [Titsias, Holmes and Yau (2016)](https://doi.org/10.1080/01621459.2014.998762).
 
@@ -179,12 +179,12 @@ main <- results[!grepl("^K-seg \\(", results$Method) | results$Method == "K-seg 
 main$Method <- droplevels(main$Method)
 levels(main$Method)[levels(main$Method) == "K-seg (11)"] <- "K-seg"
 
-ggplot(main, aes(Method, time)) +
+ggplot(main, aes(Method, 1e3 * time)) +
   geom_col(fill = "#3182bd", width = 0.6) +
-  geom_text(aes(label = scales::number(time, accuracy = 0.001, suffix = " s")),
+  geom_text(aes(label = paste(signif(1e3 * time, 2), "ms")),
             vjust = -0.4, size = 3.5) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
-  labs(x = NULL, y = "Time (seconds)",
+  labs(x = NULL, y = "Time (milliseconds)",
        title = expression("Runtime comparison," ~ n == 10^6)) +
   theme(panel.grid.major.x = element_blank())
 ```
@@ -211,24 +211,30 @@ ggplot(acc_long, aes(Method, Value)) +
         axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
-QATS matches Viterbi in accuracy while running significantly faster on long sequences.
+On this sequence, which has few change points, QATS is about as accurate as Viterbi and much faster.
 
 ## Scaling study
 
-The single-sequence benchmark above shows one realisation. To see how the speed advantage scales across many sequence lengths, change-point densities, and state-space sizes, we ran 100 replications for each combination of $m \in \{2, 3, 5\}$, $\sigma \in \{0.1, 1.0\}$, $n \in \{10^3+1, \dots, 10^6+1\}$, and $K = \{1, 2, 5\} \times 10^{0..7}$ (with $K < n / 50$). The full study is reproducible from `exec/simulations/run_well_specified.R`.
+The single-sequence benchmark above shows one realisation. To see how the speed advantage scales across sequence lengths, change-point densities and numbers of states, we ran every combination of $m \in \{2, 3, 5\}$, $\sigma \in \{0.1, 1.0\}$, $n \in \{10^3+1, \dots, 10^6+1\}$ and $K \in \{1, 2, 5\} \times 10^{0..7}$ (with $K < n / 50$), with emission means $1, \dots, m$. Accuracy and run time come from two separate runs: 1000 replications per setting for accuracy, run in parallel, and 100 replications per setting for run time, each timed alone on an otherwise idle machine. (The speed-ups shown in version 1.4 of this README came from a run timed on parallel workers; they were about ten times larger, mostly because Viterbi was recorded about 20 times slower than it runs alone.) The full study is reproducible from `exec/simulations/run_well_specified.R`.
 
 ```{r scaling-data, include=FALSE}
 library(arrow)
 library(dplyr)
 library(tidyr)
 
-sim_file <- list.files("exec/simulations/data",
-                       pattern = "^well_specified_.*\\.parquet$",
-                       full.names = TRUE) |>
-  sort() |>
-  tail(1)
+latest <- function(mode) {
+  list.files("exec/simulations/data",
+             pattern = paste0("^well_specified_", mode, "_.*\\.parquet$"),
+             full.names = TRUE) |>
+    sort() |>
+    tail(1)
+}
+timing   <- read_parquet(latest("timing"))
+accuracy <- read_parquet(latest("accuracy"))
+n_rep_timing   <- max(timing$rep)
+n_rep_accuracy <- max(accuracy$rep)
 
-sim <- read_parquet(sim_file) |>
+sim <- timing |>
   mutate(p = K / (n - 1)) |>
   group_by(n, m, K, sigma, p) |>
   summarise(
@@ -271,7 +277,8 @@ ggplot(sim, aes(x = p, y = ratio_q50,
     y = "Median speed ratio: t(Viterbi) / t(QATS)",
     colour = "m", fill = "m",
     title = "QATS vs Viterbi runtime across the parameter grid",
-    subtitle = "Above the dashed line: QATS is faster. 100 replications per cell."
+    subtitle = paste0("Above the dashed line: QATS is faster. ", n_rep_timing,
+                      " replications per cell, timed one at a time.")
   ) +
   theme(
     legend.position = "bottom",
@@ -279,7 +286,18 @@ ggplot(sim, aes(x = p, y = ratio_q50,
   )
 ```
 
-The speed advantage grows with the sequence length $n$ and is largest when change points are sparse (small $p$). At $n = 10^6 + 1$, QATS is typically two to three orders of magnitude faster than Viterbi. Across the entire grid, the median misclassification difference between the two decoders stays below $10^{-3}$.
+```{r scaling-summary, include=FALSE}
+acc_cell <- accuracy |>
+  group_by(n, m, K, sigma) |>
+  summarise(excess = mean(l0_QATS - l0_Viterbi), .groups = "drop")
+sparse  <- sim |> filter(n == 1e6 + 1, K == 1)
+dense   <- sim |> filter(p >= 5e-3)
+fmt <- function(x) format(round(x), big.mark = ",")
+```
+
+The speed advantage grows with the sequence length $n$ and is largest when change points are sparse (small $p$). At $n = 10^6 + 1$ with a single expected change point, QATS is `r fmt(min(sparse$ratio_q50))` to `r fmt(max(sparse$ratio_q50))` times faster than Viterbi. The cost of Viterbi does not depend on the number of change points, while that of QATS grows with it, so Viterbi is faster when changes are frequent: QATS is faster in `r sum(sim$ratio_q50 > 1)` of the `r nrow(sim)` settings, and slower in all settings with $p \geq 5 \times 10^{-3}$.
+
+QATS is slightly less accurate than Viterbi: over the `r nrow(acc_cell)` settings, its misclassification rate exceeds Viterbi's by `r signif(100 * median(acc_cell$excess), 2)` percentage points in the median setting and by at most `r signif(100 * max(acc_cell$excess), 2)`. Most of the excess comes from short segments that QATS misses even in nearly noiseless data; the option `check` of `qats()` recovers most of them at a small cost.
 
 ## Step-by-step visualisation of QATS
 

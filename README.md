@@ -9,18 +9,24 @@
 
 **QATS** (Quick Adaptive Ternary Segmentation) is an R package for
 decoding hidden Markov models (HMMs) in polylogarithmic time in the
-sequence length and cubic time in the number of states.
+sequence length and quadratic time in the number of states.
 
 Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time,
-which becomes a bottleneck for long sequences. QATS achieves
-$O(m^3 \log^2 n)$ complexity by combining a divide-and-conquer strategy
-with an adaptive ternary segmentation step, making it orders of
-magnitude faster on long sequences while producing near-identical
-decoded paths.
+which becomes a bottleneck for long sequences. Once the cumulative sums
+of the log emission densities are available, QATS decodes a sequence
+with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining
+a divide-and-conquer strategy with an adaptive ternary segmentation
+step. On long sequences with few change points this makes it much faster
+than Viterbi (at $n = 10^6$, about 100 times with a single change point
+and 20 to 40 times with ten), with nearly the same decoded paths. When
+the hidden state changes often, roughly more than once per thousand
+observations, Viterbi is faster (see the [scaling
+study](#scaling-study)).
 
-> Moesching, A., Li, H. and Munk, A. (2025). Quick Adaptive Ternary
-> Segmentation for decoding hidden Markov models. *Journal of
-> Computational and Graphical Statistics*.
+> Mösching, A., Li, H. and Munk, A. (2026). Quick Adaptive Ternary
+> Segmentation: An Efficient Decoding Procedure for Hidden Markov
+> Models. *Journal of Computational and Graphical Statistics*, 35(2),
+> 865–879.
 > [doi:10.1080/10618600.2025.2572328](https://doi.org/10.1080/10618600.2025.2572328)
 
 The package also provides C++ implementations of the Viterbi algorithm,
@@ -98,13 +104,18 @@ ggplot(df) +
 ``` r
 vit  <- Viterbi.CPP(par)
 pmap <- PMAP.CPP(par)
-qats <- QATS.CPP(par)
+fit  <- qats(par)
+fit
+#> QATS decoding of 1001 observations with 5 states
+#>   segments:       8 (7 change points)
+#>   log-likelihood: -802.8333
+#>   time:           0.107 ms (cpp)
 ```
 
 ``` r
 df_paths <- data.frame(
   k = rep(seq_len(n), 3),
-  x = c(xx.0, vit$xx, qats$xx),
+  x = c(xx.0, vit$xx, fit$path),
   Method = factor(
     rep(c("Truth", "Viterbi", "QATS"), each = n),
     levels = c("Truth", "Viterbi", "QATS")
@@ -126,7 +137,7 @@ All three decoders agree on this example:
 ``` r
 c(Viterbi = sum(xx.0 != vit$xx),
   PMAP    = sum(xx.0 != pmap$xx),
-  QATS    = sum(xx.0 != qats$xx))
+  QATS    = sum(xx.0 != fit$path))
 #> Viterbi    PMAP    QATS 
 #>       8       8       8
 ```
@@ -163,7 +174,7 @@ results <- rbind(
   {r <- PMAP.CPP(par);          run("PMAP",     r$xx, r$time)},
   {r <- G_classifier.CPP(par, 0, 1, 0, 1);
                                  run("gViterbi", r$xx, as.numeric(r$time))},
-  {r <- QATS.CPP(par);          run("QATS",     r$xx, r$time)}
+  {r <- qats(par);              run("QATS",     r$path, r$time)}
 )
 
 # K-segmentation (returns K_max paths)
@@ -188,12 +199,12 @@ main <- results[!grepl("^K-seg \\(", results$Method) | results$Method == "K-seg 
 main$Method <- droplevels(main$Method)
 levels(main$Method)[levels(main$Method) == "K-seg (11)"] <- "K-seg"
 
-ggplot(main, aes(Method, time)) +
+ggplot(main, aes(Method, 1e3 * time)) +
   geom_col(fill = "#3182bd", width = 0.6) +
-  geom_text(aes(label = scales::number(time, accuracy = 0.001, suffix = " s")),
+  geom_text(aes(label = paste(signif(1e3 * time, 2), "ms")),
             vjust = -0.4, size = 3.5) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
-  labs(x = NULL, y = "Time (seconds)",
+  labs(x = NULL, y = "Time (milliseconds)",
        title = expression("Runtime comparison," ~ n == 10^6)) +
   theme(panel.grid.major.x = element_blank())
 ```
@@ -224,18 +235,25 @@ ggplot(acc_long, aes(Method, Value)) +
 
 <img src="man/figures/README-bench-accuracy-1.png" alt="" width="90%" />
 
-QATS matches Viterbi in accuracy while running significantly faster on
-long sequences.
+On this sequence, which has few change points, QATS is about as accurate
+as Viterbi and much faster.
 
 ## Scaling study
 
 The single-sequence benchmark above shows one realisation. To see how
-the speed advantage scales across many sequence lengths, change-point
-densities, and state-space sizes, we ran 100 replications for each
-combination of $m \in \{2, 3, 5\}$, $\sigma \in \{0.1, 1.0\}$,
-$n \in \{10^3+1, \dots, 10^6+1\}$, and
-$K = \{1, 2, 5\} \times 10^{0..7}$ (with $K < n / 50$). The full study
-is reproducible from `exec/simulations/run_well_specified.R`.
+the speed advantage scales across sequence lengths, change-point
+densities and numbers of states, we ran every combination of
+$m \in \{2, 3, 5\}$, $\sigma \in \{0.1, 1.0\}$,
+$n \in \{10^3+1, \dots, 10^6+1\}$ and
+$K \in \{1, 2, 5\} \times 10^{0..7}$ (with $K < n / 50$), with emission
+means $1, \dots, m$. Accuracy and run time come from two separate runs:
+1000 replications per setting for accuracy, run in parallel, and 100
+replications per setting for run time, each timed alone on an otherwise
+idle machine. (The speed-ups shown in version 1.4 of this README came
+from a run timed on parallel workers; they were about ten times larger,
+mostly because Viterbi was recorded about 20 times slower than it runs
+alone.) The full study is reproducible from
+`exec/simulations/run_well_specified.R`.
 
 ``` r
 ggplot(sim, aes(x = p, y = ratio_q50,
@@ -258,7 +276,8 @@ ggplot(sim, aes(x = p, y = ratio_q50,
     y = "Median speed ratio: t(Viterbi) / t(QATS)",
     colour = "m", fill = "m",
     title = "QATS vs Viterbi runtime across the parameter grid",
-    subtitle = "Above the dashed line: QATS is faster. 100 replications per cell."
+    subtitle = paste0("Above the dashed line: QATS is faster. ", n_rep_timing,
+                      " replications per cell, timed one at a time.")
   ) +
   theme(
     legend.position = "bottom",
@@ -269,10 +288,18 @@ ggplot(sim, aes(x = p, y = ratio_q50,
 <img src="man/figures/README-scaling-plot-1.png" alt="" width="90%" />
 
 The speed advantage grows with the sequence length $n$ and is largest
-when change points are sparse (small $p$). At $n = 10^6 + 1$, QATS is
-typically two to three orders of magnitude faster than Viterbi. Across
-the entire grid, the median misclassification difference between the two
-decoders stays below $10^{-3}$.
+when change points are sparse (small $p$). At $n = 10^6 + 1$ with a
+single expected change point, QATS is 67 to 104 times faster than
+Viterbi. The cost of Viterbi does not depend on the number of change
+points, while that of QATS grows with it, so Viterbi is faster when
+changes are frequent: QATS is faster in 121 of the 228 settings, and
+slower in all settings with $p \geq 5 \times 10^{-3}$.
+
+QATS is slightly less accurate than Viterbi: over the 228 settings, its
+misclassification rate exceeds Viterbi’s by 0.11 percentage points in
+the median setting and by at most 0.72. Most of the excess comes from
+short segments that QATS misses even in nearly noiseless data; the
+option `check` of `qats()` recovers most of them at a small cost.
 
 ## Step-by-step visualisation of QATS
 
@@ -299,18 +326,23 @@ may vary freely across time steps – the implementation only requires
 cumulative sums of the log-emission densities.
 
 For a fully non-homogeneous HMM where $\boldsymbol{p}^{(k)}$ changes
-with $k$, one can replace each use of the static $\boldsymbol{p}$ with
-the time-indexed $\boldsymbol{p}^{(k)}$ when computing transition
-log-probabilities, at no additional computational cost.
+with $k$, the same algorithm applies if one also precomputes the
+cumulative sums of the diagonal log-transition probabilities
+$\log p^{(k)}_{ii}$ (another $m \times n$ matrix); the decoding cost is
+then unchanged. This is not implemented in the package.
 
 ## Citation
 
 If you use QATS in your research, please cite:
 
-    @article{moesching2025qats,
-      author  = {Moesching, Alexandre and Li, Housen and Munk, Axel},
-      title   = {Quick Adaptive Ternary Segmentation for Decoding Hidden {Markov} Models},
+    @article{moesching2026qats,
+      author  = {M{\"o}sching, Alexandre and Li, Housen and Munk, Axel},
+      title   = {Quick Adaptive Ternary Segmentation: An Efficient Decoding Procedure
+                 for Hidden {Markov} Models},
       journal = {Journal of Computational and Graphical Statistics},
-      year    = {2025},
+      volume  = {35},
+      number  = {2},
+      pages   = {865--879},
+      year    = {2026},
       doi     = {10.1080/10618600.2025.2572328}
     }

@@ -18,8 +18,10 @@
   constant, look for a segment of another state on a grid of G points, using
   the largest increase of the cumulative log-likelihood ratio (O(m G) per
   window). It recovers short segments that the optimistic search misses: in
-  simulations with n = 1e5, `check = 64` reduced the log-likelihood
-  shortfall to Viterbi by a factor of 5 to 40, for 5-15% more windows.
+  simulations with n = 1e5 (18 settings), `check = 64` reduced the
+  log-likelihood shortfall to Viterbi by a median factor of 11 (2.5 to 190;
+  unchanged in one setting where it was already small), for up to 17% more
+  windows.
 * `pairwise = TRUE`: the search for two segments runs one optimistic search
   per ordered pair of states, whose searched function has fewer local
   maxima. Same order of cost.
@@ -36,7 +38,20 @@
   from the accepted segments, so a decoding takes O(s m^2 log n) operations
   for s segments; the path is only expanded on request.
 * The model is read in place from R memory, without copies.
-* For m = 10 states, decoding is about three times faster than in 1.4.
+* On identical data, decoding returns the same paths as 1.4 and is 3.3
+  times faster for m = 10 and 1.6 times faster for m = 5, about as fast for
+  m = 3, and 10-16% slower for m = 2.
+
+## Simulation study
+
+* `exec/simulations/run_well_specified.R` measures accuracy (1000
+  replications, in parallel) and run time (100 replications, one at a time)
+  in separate runs; the README's scaling study was rerun this way. QATS is
+  67-104 times faster than Viterbi at n = 1e6 with one expected change
+  point, and slower than Viterbi when changes are more frequent than about
+  one in a thousand observations. The speed-ups shown by the 1.4 README
+  (above 1000 in the sparsest settings) were about ten times too large: that
+  run recorded Viterbi about 20 times slower than it runs alone.
 
 ## Zero probabilities and input checks
 
