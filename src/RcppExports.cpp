@@ -12,8 +12,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // qats_decode_cpp
-List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq, const NumericMatrix& GG, Nullable<IntegerMatrix> ZZ, const IntegerVector& init_left, int d0, int n_seeds, bool rotate, int n_rep, bool expand);
-RcppExport SEXP _QATS_qats_decode_cpp(SEXP logPiSEXP, SEXP qqSEXP, SEXP GGSEXP, SEXP ZZSEXP, SEXP init_leftSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP expandSEXP) {
+List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq, const NumericMatrix& GG, Nullable<IntegerMatrix> ZZ, const IntegerVector& init_left, int d0, int n_seeds, bool rotate, int n_rep, bool expand, bool pairwise, int check);
+RcppExport SEXP _QATS_qats_decode_cpp(SEXP logPiSEXP, SEXP qqSEXP, SEXP GGSEXP, SEXP ZZSEXP, SEXP init_leftSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP expandSEXP, SEXP pairwiseSEXP, SEXP checkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -27,7 +27,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type rotate(rotateSEXP);
     Rcpp::traits::input_parameter< int >::type n_rep(n_repSEXP);
     Rcpp::traits::input_parameter< bool >::type expand(expandSEXP);
-    rcpp_result_gen = Rcpp::wrap(qats_decode_cpp(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand));
+    Rcpp::traits::input_parameter< bool >::type pairwise(pairwiseSEXP);
+    Rcpp::traits::input_parameter< int >::type check(checkSEXP);
+    rcpp_result_gen = Rcpp::wrap(qats_decode_cpp(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise, check));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -288,7 +290,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_QATS_qats_decode_cpp", (DL_FUNC) &_QATS_qats_decode_cpp, 10},
+    {"_QATS_qats_decode_cpp", (DL_FUNC) &_QATS_qats_decode_cpp, 12},
     {"_QATS_path_logp_cpp", (DL_FUNC) &_QATS_path_logp_cpp, 5},
     {"_QATS_H1_dbl_cpp", (DL_FUNC) &_QATS_H1_dbl_cpp, 8},
     {"_QATS_H2_vec_cpp", (DL_FUNC) &_QATS_H2_vec_cpp, 8},

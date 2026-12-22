@@ -37,6 +37,17 @@
 #'   sequence. The segments alone take \eqn{O(s)} memory.
 #' @param engine `"cpp"` (default) or `"R"`, a slow reference implementation
 #'   of the same algorithm, meant for testing.
+#' @param pairwise Logical; if `TRUE`, the search for two segments runs one
+#'   optimistic search per ordered pair of states instead of one search of
+#'   the maximum over the pairs. Same order of cost; for a fixed pair the
+#'   searched function has fewer local maxima. Default `FALSE` (the
+#'   algorithm of the paper).
+#' @param check Integer \eqn{G \ge 0}. If positive, a window about to be
+#'   accepted as constant is first checked for a segment of another state on
+#'   a grid of \eqn{G} points, at a cost of \eqn{O(mG + m^2)} per window;
+#'   this finds short segments that the optimistic search misses (any segment
+#'   longer than about \eqn{2/G} of the window). Only for models without
+#'   zero probabilities. Default 0 (no check, the algorithm of the paper).
 #'
 #' @return An object of class `"qats"`, a list with
 #'   \describe{
@@ -71,18 +82,20 @@
 #' mean(fit$path != sim$xx)  # misclassification rate
 #' @export
 qats <- function(par, d0 = 3L, n.seeds = 3L, rotate = FALSE, init = NULL,
-                 path = TRUE, engine = c("cpp", "R")) {
+                 path = TRUE, engine = c("cpp", "R"), pairwise = FALSE,
+                 check = 0L) {
   engine <- match.arg(engine)
   call   <- match.call()
   par    <- .prepare_model(.complete_par(par))
-  opts   <- .validate_opts(list(d0 = d0, n.seeds = n.seeds, rotate = rotate),
-                           par)
+  opts   <- .validate_opts(list(d0 = d0, n.seeds = n.seeds, rotate = rotate,
+                                pairwise = pairwise, check = check), par)
   stopifnot(is.logical(path), length(path) == 1L, !is.na(path))
   left0 <- .init_left(init, par$n)
 
   if (engine == "cpp") {
     res <- qats_decode_cpp(par$logPi, par$qq, par$GG, par$ZZ, left0,
-                           opts$d0, opts$n.seeds, opts$rotate, 1L, path)
+                           opts$d0, opts$n.seeds, opts$rotate, 1L, path,
+                           opts$pairwise, opts$check)
     n_windows <- res$n_windows
     time      <- res$time
   } else {
@@ -112,7 +125,8 @@ qats <- function(par, d0 = 3L, n.seeds = 3L, rotate = FALSE, init = NULL,
       n         = as.integer(par$n),
       m         = as.integer(par$m),
       options   = list(d0 = opts$d0, n.seeds = opts$n.seeds,
-                       rotate = opts$rotate, init = left0),
+                       rotate = opts$rotate, pairwise = opts$pairwise,
+                       check = opts$check, init = left0),
       engine    = engine,
       call      = call
     ),

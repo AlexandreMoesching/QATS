@@ -160,6 +160,11 @@ struct Options {
   int n_seeds = 3;     // starting points of the alternating search for H3
   bool rotate = false; // tilt the searched functions (Appendix B of the article)
   int v0 = 20;         // maximal number of rounds of the alternating search
+  bool pairwise = false; // search the 2-segment split separately for each
+                         //   ordered pair of states (one search per pair)
+  int check = 0;       // before accepting a window as constant, look for a
+                       //   segment of another state on a grid of `check`
+                       //   points (0: no check; models without zeros only)
 };
 
 // Buffers of length m used by the score maps
@@ -316,10 +321,29 @@ int search_1d(int L, int R, int M, const Options& opts, F&& f, typename T::S& f_
 // Best 2-segment path on a window of size >= 3, by optimistic search
 template <class T>
 Best<T> search_h2(const Model& M, const Window& w, const Options& opts, Scratch<T>& s) {
-  auto f = [&](int k) { return arg_h2<T>(M, w, k, s).h; };
   typename T::S hk;
-  const int k = search_1d<T>(w.l + 1, w.r, -1, opts, f, hk);
-  return arg_h2<T>(M, w, k, s);
+  if (!opts.pairwise) {
+    // One search over k of H2(k), the maximum over the pairs of states
+    auto f = [&](int k) { return arg_h2<T>(M, w, k, s).h; };
+    const int k = search_1d<T>(w.l + 1, w.r, -1, opts, f, hk);
+    return arg_h2<T>(M, w, k, s);
+  }
+  // One search over k for each ordered pair (a, b), a != b: for fixed states
+  // the score is c_ab + D_ab(k), with D_ab a random walk in k, which has
+  // fewer local maxima than the maximum over the pairs.
+  auto best = T::none();
+  int bk = w.r;
+  for (int a = 0; a < M.m; a++) {
+    const auto ea = M.entry<T>(a, w.l, w.x0);
+    for (int b = 0; b < M.m; b++) {
+      if (b == a) continue;
+      const auto qab = M.q<T>(a, b);
+      auto f = [&](int k) { return ea + M.seg<T>(a, w.l, k - 1) + qab + M.seg<T>(b, k, w.r); };
+      const int k = search_1d<T>(w.l + 1, w.r, -1, opts, f, hk);
+      if (better(hk, best)) { best = hk; bk = k; }
+    }
+  }
+  return arg_h2<T>(M, w, bk, s);
 }
 
 // Alternating search of H3 from the seed (k1, k2) = (undefined, seed): search
@@ -384,6 +408,47 @@ Best<T> search_h3(const Model& M, const Window& w, const Options& opts, Scratch<
     }
   }
   return arg_h3<T>(M, w, b1, b2, s);
+}
+
+// Check before accepting the window w as constant in state a. For each state
+// b != a, a segment of state b on k1..k2-1 changes the score of the constant
+// path by D(k2) - D(k1) plus transition terms, where
+//   D(k) = GG(b, k - 1) - GG(a, k - 1) + k (q_bb - q_aa).
+// The largest increase of D between two points of a grid of G + 1 points
+// l = p_0 < ... < p_G = r + 1 (a running minimum, O(G)) gives a candidate,
+// whose exact score (best states for those change points) is returned. A
+// segment longer than about 2 |w| / G overlaps a grid interval. Cost
+// O(m G + m^2) per window.
+inline Best<Plain> grid_check(const Model& M, const Window& w, int a, int G,
+                              Scratch<Plain>& s) {
+  Best<Plain> best;
+  const int L = w.size();
+  if (G > L) G = L;
+  auto cum = [&](int i, int k) { return k > 0 ? M.GG[M.idx(i, k - 1)] : 0.0; };
+  for (int b = 0; b < M.m; b++) {
+    if (b == a) continue;
+    const double slope = M.lq(b, b) - M.lq(a, a);
+    auto D = [&](int k) { return cum(b, k) - cum(a, k) + slope * k; };
+    double dmin = D(w.l), gain = NEG_INF;
+    int kmin = w.l, c1 = -1, c2 = -1;
+    for (int g = 1; g <= G; g++) {
+      const int k = w.l + static_cast<int>((static_cast<long long>(g) * L) / G);
+      const double d = D(k);
+      if (d - dmin > gain) { gain = d - dmin; c1 = kmin; c2 = k; }
+      if (d < dmin) { dmin = d; kmin = k; }
+    }
+    if (c1 < 0 || (c1 == w.l && c2 == w.r + 1)) continue;  // none, or constant b
+    Best<Plain> c;
+    if (c1 == w.l) {
+      c = arg_h2<Plain>(M, w, c2, s);
+    } else if (c2 == w.r + 1) {
+      c = arg_h2<Plain>(M, w, c1, s);
+    } else {
+      c = arg_h3<Plain>(M, w, c1, c2, s);
+    }
+    if (better(c.h, best.h)) best = c;
+  }
+  return best;
 }
 
 // First observation t in l..r with f_i(y_t) = 0, or -1 if there is none, by
@@ -473,6 +538,13 @@ void decode_t(const Model& M, const Options& opts, const std::vector<int>& init_
           const Best<T> c = arg_h3<T>(M, w, t, t + 1, s);
           if (better(c.h, split.h)) split = c;
         }
+      }
+    }
+    if constexpr (std::is_same<T, Plain>::value) {
+      if (opts.check > 0 && M.m >= 2 && w.size() >= 3 &&
+          !(split.n_cp > 0 && better(split.h, one.h))) {
+        const Best<T> c = grid_check(M, w, one.i[0], opts.check, s);
+        if (c.n_cp > 0 && better(c.h, one.h)) split = c;
       }
     }
     if (split.n_cp > 0 && better(split.h, one.h)) {

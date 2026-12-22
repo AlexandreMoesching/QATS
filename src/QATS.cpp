@@ -45,6 +45,10 @@ qats::Model make_model(const NumericVector& logPi, const NumericMatrix& qq,
 //' @param n_rep Number of repetitions for timing; each starts from the
 //'   initial partition
 //' @param expand Whether to return the decoded path (and time its expansion)
+//' @param pairwise Search the 2-segment split separately for each ordered
+//'   pair of states
+//' @param check Grid size of the check before accepting a window as constant
+//'   (0: no check; ignored for models with zero probabilities)
 //'
 //' @return A list with the left end points \code{left} and states
 //'   \code{state} (1-based) of the final partition, the log-probability
@@ -58,7 +62,8 @@ qats::Model make_model(const NumericVector& logPi, const NumericMatrix& qq,
 List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq,
                      const NumericMatrix& GG, Nullable<IntegerMatrix> ZZ,
                      const IntegerVector& init_left, int d0, int n_seeds,
-                     bool rotate, int n_rep, bool expand) {
+                     bool rotate, int n_rep, bool expand,
+                     bool pairwise = false, int check = 0) {
   IntegerMatrix ZZ_keep;
   const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
   if (init_left.size() < 1 || init_left[0] != 1)
@@ -74,6 +79,9 @@ List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq,
   opts.d0 = d0;
   opts.n_seeds = n_seeds;
   opts.rotate = rotate;
+  opts.pairwise = pairwise;
+  if (check < 0) stop("check must be non-negative.");
+  opts.check = check;
   qats::Workspace ws;
   qats::Segmentation seg;
   IntegerVector xx(expand ? M.n : 0);

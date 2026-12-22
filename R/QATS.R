@@ -28,6 +28,21 @@
     stopifnot(is.logical(opts$rotate), length(opts$rotate) == 1L)
   }
 
+  if (is.null(opts$pairwise)) {
+    opts$pairwise <- FALSE
+  } else {
+    stopifnot(is.logical(opts$pairwise), length(opts$pairwise) == 1L,
+              !is.na(opts$pairwise))
+  }
+
+  if (is.null(opts$check)) {
+    opts$check <- 0L
+  } else {
+    stopifnot(is.numeric(opts$check), length(opts$check) == 1L,
+              opts$check >= 0, opts$check == round(opts$check))
+    opts$check <- as.integer(opts$check)
+  }
+
   opts
 }
 
@@ -92,6 +107,10 @@
 #'     \item{d0}{(integer ≥ 1) minimum window width (default 3)}
 #'     \item{SS}{(integer matrix, n_segments × 2) optional initial partition; each row \[l, r\]}
 #'     \item{rotate}{(logical) apply linear rotation adjustment (default FALSE)}
+#'     \item{pairwise}{(logical) one 2-segment search per pair of states
+#'       (default FALSE); see [qats()]}
+#'     \item{check}{(integer ≥ 0) grid size of the check before accepting a
+#'       window as constant (default 0: no check); see [qats()]}
 #'   }
 #' @return A list with
 #'   \describe{
@@ -146,6 +165,9 @@ QATS.R <- function(par,
 #'   of the decoded path.
 #' @keywords internal
 .qats_reference <- function(par, opts, SS) {
+  # The grid check runs only for models without zero probabilities, as in C++
+  check <- isTRUE(opts$check > 0L) && par$m >= 2L && is.null(par$ZZ) &&
+    all(par$logPi > -Inf) && all(par$qq > -Inf)
   pending <- lapply(rev(seq_len(nrow(SS))), function(u) SS[u, ])
   left <- integer(0)
   state <- integer(0)
@@ -161,7 +183,8 @@ QATS.R <- function(par,
     if (par$m >= 2L && r - l + 1L == 2L) {
       split <- argH2(l, r, r, x0, par)
     } else if (par$m >= 2L && r - l + 1L >= 3L) {
-      b2 <- OSH2(l, r, x0, par, opts)
+      b2 <- if (isTRUE(opts$pairwise)) .OSH2_pairwise(l, r, x0, par, opts) else
+        OSH2(l, r, x0, par, opts)
       b3 <- OSH3(l, r, x0, par, opts)
       split <- if (.better(b3$score, b2$score)) b3 else b2  # ties: fewer change points
     }
@@ -174,6 +197,11 @@ QATS.R <- function(par,
       if (t < r) cands <- c(cands, list(argH2(l, t + 1L, r, x0, par)))
       if (t > l && t < r) cands <- c(cands, list(argH3(l, t, t + 1L, r, x0, par)))
       for (cd in cands) if (.better(cd$score, split$score)) split <- cd
+    }
+    if (check && r - l + 1L >= 3L &&
+        !(!is.null(split) && .better(split$score, one$score))) {
+      cd <- .grid_check(l, r, x0, one$i_star, opts$check, par)
+      if (!is.null(cd) && .better(cd$score, one$score)) split <- cd
     }
     if (!is.null(split) && .better(split$score, one$score)) {
       bounds <- c(l, split$k_star, r + 1L)
@@ -220,7 +248,8 @@ QATS.CPP <- function(par,
   }
   SS  <- .parse_SS(opts, par)$SS
   res <- qats_decode_cpp(par$logPi, par$qq, par$GG, par$ZZ, SS[, 1L],
-                         opts$d0, opts$n.seeds, opts$rotate, opts$n.rep, TRUE)
+                         opts$d0, opts$n.seeds, opts$rotate, opts$n.rep, TRUE,
+                         opts$pairwise, opts$check)
   list(xx = res$xx, logp = res$logp, time = res$time, time_ms = res$time * 1e6)
 }
 
@@ -509,4 +538,64 @@ OSH3_k0 <- function(k0, l, r, x0, par, opts) {
   }
   res <- argH3(l, k0[1L], k0[2L], r, x0, par)
   list(k_star = k0, i_star = res$i_star, h_star = res$h_star, score = res$score)
+}
+
+#' Two-segment search with one optimistic search per pair of states
+#'
+#' For each ordered pair (a, b), a != b, searches k for the 2-segment path
+#' with states (a, b) and change point k, then keeps the best pair. Mirrors
+#' the C++ core with `pairwise = TRUE`.
+#'
+#' @inheritParams OSH2
+#' @return As [OSH2()].
+#' @keywords internal
+.OSH2_pairwise <- function(l, r, x0, par, opts) {
+  best <- .NONE
+  bk <- r
+  for (a in seq_len(par$m)) for (b in seq_len(par$m)) {
+    if (a == b) next
+    f   <- function(k) G2(l, k, r, x0, a, b, par)
+    res <- .search_1d(l + 1L, r, -1L, opts, f,
+                      function(k) list(score = f(k)))
+    if (.better(res$score, best)) { best <- res$score; bk <- res$k_star }
+  }
+  argH2(l, bk, r, x0, par)
+}
+
+#' Check before accepting a window as constant
+#'
+#' Looks for a segment of a state b != a inside l:r on a grid of G + 1
+#' points, through the largest increase of the cumulative log-likelihood
+#' ratio D(k) = GG(b, k - 1) - GG(a, k - 1) + (k - 1)(q_bb - q_aa). Mirrors
+#' `grid_check()` in the C++ core.
+#'
+#' @param l,r,x0 Window and preceding state
+#' @param a State of the constant path
+#' @param G Grid size
+#' @param par Model parameters
+#' @return The best candidate (as [argH2()] or [argH3()]), or `NULL`.
+#' @keywords internal
+.grid_check <- function(l, r, x0, a, G, par) {
+  L <- r - l + 1L
+  G <- min(G, L)
+  cum <- function(i, k) if (k > 1L) par$GG[i, k - 1L] else 0
+  best <- NULL
+  for (b in seq_len(par$m)) {
+    if (b == a) next
+    slope <- par$qq[b, b] - par$qq[a, a]
+    D <- function(k) cum(b, k) - cum(a, k) + slope * (k - 1L)
+    dmin <- D(l); kmin <- l; gain <- -Inf; c1 <- -1L; c2 <- -1L
+    for (g in seq_len(G)) {
+      k <- l + (g * L) %/% G
+      d <- D(k)
+      if (d - dmin > gain) { gain <- d - dmin; c1 <- kmin; c2 <- k }
+      if (d < dmin) { dmin <- d; kmin <- k }
+    }
+    if (c1 < 0L || (c1 == l && c2 == r + 1L)) next
+    cd <- if (c1 == l) argH2(l, c2, r, x0, par) else
+      if (c2 == r + 1L) argH2(l, c1, r, x0, par) else
+        argH3(l, c1, c2, r, x0, par)
+    if (is.null(best) || .better(cd$score, best$score)) best <- cd
+  }
+  best
 }

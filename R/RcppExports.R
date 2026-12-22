@@ -16,6 +16,10 @@
 #' @param n_rep Number of repetitions for timing; each starts from the
 #'   initial partition
 #' @param expand Whether to return the decoded path (and time its expansion)
+#' @param pairwise Search the 2-segment split separately for each ordered
+#'   pair of states
+#' @param check Grid size of the check before accepting a window as constant
+#'   (0: no check; ignored for models with zero probabilities)
 #'
 #' @return A list with the left end points \code{left} and states
 #'   \code{state} (1-based) of the final partition, the log-probability
@@ -25,8 +29,8 @@
 #'   \code{time}, the number of windows examined \code{n_windows}, and, if
 #'   requested, the path \code{xx}.
 #' @keywords internal
-qats_decode_cpp <- function(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand) {
-    .Call(`_QATS_qats_decode_cpp`, logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand)
+qats_decode_cpp <- function(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise = FALSE, check = 0L) {
+    .Call(`_QATS_qats_decode_cpp`, logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise, check)
 }
 
 #' Log-probability of a path

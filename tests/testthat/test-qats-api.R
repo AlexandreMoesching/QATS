@@ -102,3 +102,39 @@ test_that("print, summary and plot methods work", {
   expect_invisible(plot(fit))
   expect_invisible(plot(fit, par))
 })
+
+test_that("pairwise search and grid check agree between the C++ and R engines", {
+  for (s in 1:4) {
+    par <- sim_model(n = 1500, m = 2 + s %% 3, sigma = 0.4, K = 15,
+                     seed = 100 + s)
+    for (opt in list(list(pairwise = TRUE), list(check = 32L),
+                     list(pairwise = TRUE, check = 64L))) {
+      a <- do.call(qats, c(list(par), opt))
+      b <- do.call(qats, c(list(par, engine = "R"), opt))
+      expect_identical(a$segments, b$segments)
+      expect_equal(a$logp, b$logp, tolerance = 1e-9)
+      expect_identical(a$path, as.integer(QATS.CPP(par, opt)$xx))
+    }
+  }
+})
+
+test_that("the grid check recovers segments that the search misses", {
+  # Nearly noiseless data, where every missed segment costs much likelihood
+  short <- function(opt) {
+    vapply(1:10, function(s) {
+      par <- sim_model(n = 20001, m = 2, sigma = 0.1, K = 40, seed = 500 + s)
+      Viterbi.CPP(par)$logp - do.call(qats, c(list(par), opt))$logp
+    }, numeric(1))
+  }
+  base  <- short(list())
+  check <- short(list(check = 64L))
+  expect_true(all(check >= -1e-6))
+  expect_lt(sum(check), sum(base) / 4)
+})
+
+test_that("check and pairwise are validated", {
+  par <- sim_model(n = 200, seed = 1)
+  expect_error(qats(par, check = -1))
+  expect_error(qats(par, check = 1.5))
+  expect_error(qats(par, pairwise = NA))
+})

@@ -12,6 +12,20 @@
   emission distributions other than those of `set.par()`.
 * `citation("QATS")` gives the JCGS reference.
 
+## Two optional improvements of the method
+
+* `check = G` (in `qats()` and `QATS.CPP()`): before a window is accepted as
+  constant, look for a segment of another state on a grid of G points, using
+  the largest increase of the cumulative log-likelihood ratio (O(m G) per
+  window). It recovers short segments that the optimistic search misses: in
+  simulations with n = 1e5, `check = 64` reduced the log-likelihood
+  shortfall to Viterbi by a factor of 5 to 40, for 5-15% more windows.
+* `pairwise = TRUE`: the search for two segments runs one optimistic search
+  per ordered pair of states, whose searched function has fewer local
+  maxima. Same order of cost.
+* Both are off by default, so that the default is the algorithm of the
+  paper.
+
 ## Faster C++ core
 
 * One templated implementation of the scores, the optimistic search and the
