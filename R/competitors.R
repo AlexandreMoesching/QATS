@@ -43,7 +43,7 @@ Viterbi.R <- function(par) {
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -70,7 +70,7 @@ Viterbi.CPP <- function(par, n.rep = 1) {
   res <- Viterbi_timer_cpp(n.rep, n, m, logPi, qq, g_mseq)
 
   # Compute path probability
-  logp <- G0(c(res$xx), par)
+  logp <- .path_logp(c(res$xx), par)
   return(list(
     xx = c(res$xx),
     logp = logp,
@@ -196,7 +196,7 @@ G_classifier.R <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -240,7 +240,7 @@ G_classifier.CPP <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -267,7 +267,7 @@ PMAP.CPP <- function(par, n.rep = 1) {
   res <- PMAP_timer_cpp(n.rep, n, m, Pi, pp, f_mseq)
 
   # Compute path probability
-  logp <- G0(c(res$xx), par)
+  logp <- .path_logp(c(res$xx), par)
   return(list(
     xx = c(res$xx),
     logp = logp,
@@ -353,7 +353,7 @@ K_segmentation.R <- function(par, K_max = NULL) {
   # Compute path probability
   logp <- rep(0, K_max)
   for (K in Kseq) {
-    logp[K] <- G0(xx[K, ], par)
+    logp[K] <- .path_logp(xx[K, ], par)
   }
   return(list(
     xx = xx,
@@ -397,7 +397,7 @@ K_segmentation.CPP <- function(par, K_max = NULL) {
   # Compute path probability
   logp <- rep(0, K_max)
   for (K in Kseq) {
-    logp[K] <- G0(xx[K, ], par)
+    logp[K] <- .path_logp(xx[K, ], par)
   }
   return(list(
     xx = xx,

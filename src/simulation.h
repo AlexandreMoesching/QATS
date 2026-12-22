@@ -1,6 +1,6 @@
 #pragma once
 #include "sample.h"
-#include "QATS.h"
+#include "qats_core.h"
 #include "competitors.h"
 
 arma::mat QATS_nseeds_norm_cpp(int n, int m,

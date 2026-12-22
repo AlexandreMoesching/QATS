@@ -73,6 +73,29 @@ test_that("QATS.R and QATS.CPP break ties in the same way", {
   }
 })
 
+test_that("QATS.R and QATS.CPP agree when scores tie up to rounding", {
+  # Lattice-valued scores computed in floating point: R and C++ round
+  # differently, and the comparison tolerance makes them agree anyway.
+  set.seed(2)
+  for (rep in 1:300) {
+    n  <- sample(6:150, 1)
+    par <- par_assumption1(rand_signal(n, sample(1:min(8, n), 1)))
+    expect_identical(as.integer(QATS.R(par)$xx), as.integer(QATS.CPP(par)$xx))
+  }
+})
+
+test_that("QATS.R and QATS.CPP agree on noisy data", {
+  for (seed in 1:30) {
+    set.seed(seed)
+    m <- 2 + seed %% 4
+    par <- sample.HMM(n = 400, m = m, K = 8,
+                      emi.param = list(mu = 1:m, sigma = rep(0.4 + 0.1 * (seed %% 7), m)))
+    a <- QATS.R(par); b <- QATS.CPP(par)
+    expect_identical(as.integer(a$xx), as.integer(b$xx))
+    expect_equal(a$logp, b$logp, tolerance = 1e-10)
+  }
+})
+
 # ── Timing loop (review 2.2) ──────────────────────────────────────────────────
 
 test_that("repeated timing runs restart from the initial partition", {

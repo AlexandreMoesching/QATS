@@ -10,7 +10,7 @@
 H1_dbl <- function(D, s, x0, par) {
   res <- H1_dbl_cpp(
     D[1] - 1, D[s] - 1, x0 - 1, par$m,
-    par$logPi, par$qq, par$GG
+    par$logPi, par$qq, par$GG, par$ZZ
   )
   return(res)
 }
@@ -27,7 +27,7 @@ H1_dbl <- function(D, s, x0, par) {
 H2_vec <- function(D, s, x0, par) {
   res <- H2_vec_cpp(
     D[1] - 1, D[s] - 1, x0 - 1, par$m,
-    par$logPi, par$qq, par$GG
+    par$logPi, par$qq, par$GG, par$ZZ
   )
   t_star <- which(res == max(res, na.rm = TRUE))
   return(list(res = res, t_star = t_star))
@@ -45,7 +45,7 @@ H2_vec <- function(D, s, x0, par) {
 H3_mat <- function(D, s, x0, par) {
   res <- H3_mat_cpp(
     D[1] - 1, D[s] - 1, x0 - 1, par$m,
-    par$logPi, par$qq, par$GG
+    par$logPi, par$qq, par$GG, par$ZZ
   )
   t_star <- which(res == max(res, na.rm = TRUE), arr.ind = TRUE)
   return(list(res = res, t_star = t_star))
@@ -259,7 +259,7 @@ display.1 <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
 display.vec <- function(l, r, x0, par, display = TRUE) {
   res <- H2_vec_cpp(
     l - 1, r - 1, x0 - 1,
-    par$m, par$logPi, par$qq, par$GG
+    par$m, par$logPi, par$qq, par$GG, par$ZZ
   )
   if (display) {
     df <- data.frame(k1 = l:r, gain = res)
@@ -289,19 +289,19 @@ display.mat <- function(l, r, x0, par,
                         display = TRUE) {
   res <- H3_mat_cpp(
     l - 1, r - 1, x0 - 1,
-    par$m, par$logPi, par$qq, par$GG
+    par$m, par$logPi, par$qq, par$GG, par$ZZ
   )
   if (include.dim1) {
     tmp <- H2_vec_cpp(
       l - 1, r - 1, x0 - 1,
-      par$m, par$logPi, par$qq, par$GG
+      par$m, par$logPi, par$qq, par$GG, par$ZZ
     )
     res[1, ] <- tmp
   }
   if (include.dim0) {
     diag(res) <- H1_dbl_cpp(
       l - 1, r - 1, x0 - 1,
-      par$m, par$logPi, par$qq, par$GG
+      par$m, par$logPi, par$qq, par$GG, par$ZZ
     )
   }
   if (display) {

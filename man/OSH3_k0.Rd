@@ -2,11 +2,24 @@
 % Please edit documentation in R/QATS.R
 \name{OSH3_k0}
 \alias{OSH3_k0}
-\title{2-dimensional optimistic search for H3 with a starting point}
+\title{Alternating search for the best 3-segment path from one seed}
 \usage{
 OSH3_k0(k0, l, r, x0, par, opts)
 }
+\arguments{
+\item{k0}{Starting pair (\code{k0[1] = -1}: no first change point yet)}
+
+\item{l, r}{End points of the window}
+
+\item{x0}{State preceding the window}
+
+\item{par}{Prepared model parameters}
+
+\item{opts}{Validated options}
+}
 \description{
-2-dimensional optimistic search for H3 with a starting point
+Searches k1 with k2 fixed, then k2 with k1 fixed, and so on, while the
+score increases (at most 20 rounds). When the pair reaches the diagonal
+\code{k2 = k1 + 1}, searches along the diagonal.
 }
 \keyword{internal}

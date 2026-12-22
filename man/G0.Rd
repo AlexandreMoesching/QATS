@@ -2,19 +2,19 @@
 % Please edit documentation in R/log_prob.R
 \name{G0}
 \alias{G0}
-\title{Log-probability of a hidden path}
+\title{Log-probability of a path}
 \usage{
 G0(xx, par)
 }
 \arguments{
-\item{xx}{Vector of hidden states}
+\item{xx}{Path (states in 1, ..., m)}
 
 \item{par}{Model parameters}
 }
 \value{
-Scalar log-probability
+\eqn{\log P(X = x, Y = y)}
 }
 \description{
-Log-probability of a hidden path
+Log-probability of a path
 }
 \keyword{internal}

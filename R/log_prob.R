@@ -1,332 +1,257 @@
-#' Log-probability of a hidden path
+# Reference implementation of the scores in R. It mirrors the C++ core
+# (src/qats_core.h): the same formulas, the same comparison rule and the same
+# order of candidates, so that R and C++ resolve ties identically. Indices are
+# 1-based: a window is l:r with the state x0 of observation l - 1.
+
+# ── Model preparation ─────────────────────────────────────────────────────────
+
+#' Check a model and prepare it for decoding
 #'
-#' @param xx Vector of hidden states
+#' Checks dimensions and values in O(m^2) operations, without reading all of
+#' `GG`: since `GG` holds cumulative sums, a `NaN` or infinite value anywhere
+#' shows in its last column. If emission densities vanish at some
+#' observations (`GG` contains `-Inf`), the cumulative sums of the finite
+#' terms and the counts of zero densities (`GG`, `ZZ`) are rebuilt from
+#' `g_mseq` (or `f_mseq`), which takes O(mn) operations.
+#'
+#' @param par Model parameters
+#' @return `par`, with `ZZ` added if needed
+#' @keywords internal
+.prepare_model <- function(par) {
+  .validate_par(par)
+  m <- par$m
+  n <- par$n
+  if (anyNA(par$logPi) || any(par$logPi == Inf)) {
+    stop("par$logPi must not contain NA, NaN or +Inf.")
+  }
+  if (anyNA(par$qq) || any(par$qq == Inf)) {
+    stop("par$qq must not contain NA, NaN or +Inf.")
+  }
+  if (all(par$logPi == -Inf)) stop("par$logPi must have a finite entry.")
+  last <- par$GG[, n]
+  if (anyNA(last) || any(last == Inf)) {
+    stop("par$GG must not contain NA, NaN or +Inf.")
+  }
+  if (any(last == -Inf)) {
+    if (!is.null(par$ZZ)) stop("par$GG must be finite when par$ZZ is given.")
+    g <- par$g_mseq
+    if (is.null(g) && !is.null(par$f_mseq)) g <- log(par$f_mseq)
+    if (is.null(g)) {
+      stop("par$GG contains -Inf (zero emission densities): ",
+           "par$g_mseq or par$f_mseq is needed to handle them.")
+    }
+    zero_counts <- .cumulative_zero_sums(g)
+    par$GG <- zero_counts$GG
+    par$ZZ <- zero_counts$ZZ
+  }
+  if (!is.null(par$ZZ)) {
+    stopifnot(is.matrix(par$ZZ), all(dim(par$ZZ) == c(m, n)))
+    storage.mode(par$ZZ) <- "integer"
+  }
+  par
+}
+
+#' Cumulative sums of log-densities with zero densities counted separately
+#'
+#' @param g m x n matrix of log-emission densities, possibly with `-Inf`
+#' @return A list with `GG` (row-wise cumulative sums of the finite entries)
+#'   and `ZZ` (row-wise cumulative counts of the `-Inf` entries)
+#' @keywords internal
+.cumulative_zero_sums <- function(g) {
+  if (anyNA(g) || any(g == Inf)) stop("log-emission densities must not be NA or +Inf.")
+  z <- g == -Inf
+  g[z] <- 0
+  rc <- function(a) {
+    res <- t(apply(a, 1L, cumsum))
+    if (nrow(a) == 1L) res <- matrix(res, nrow = 1L)
+    res
+  }
+  ZZ <- rc(z)
+  storage.mode(ZZ) <- "integer"
+  list(GG = rc(g), ZZ = ZZ)
+}
+
+# ── Building blocks ───────────────────────────────────────────────────────────
+# A score is the pair c(z, v): the number z of zero-probability factors of a
+# path and the sum v of the logs of its other factors. Its log-likelihood is
+# v if z = 0 and -Inf otherwise. Scores are compared lexicographically, with a
+# relative tolerance on v, exactly as in the C++ core.
+
+.NONE <- c(Inf, 0)  # worse than every path
+
+.factor <- function(x) if (x == -Inf) c(1, 0) else c(0, x)
+
+.logp <- function(score) if (score[1L] == 0) score[2L] else -Inf
+
+# a beats b: fewer zero factors, or as many and a larger v beyond the tolerance
+.better <- function(a, b) {
+  if (length(a) == 1L) a <- .factor(a)  # plain log-likelihoods are accepted too
+  if (length(b) == 1L) b <- .factor(b)
+  if (a[1L] != b[1L]) return(a[1L] < b[1L])
+  a[2L] > b[2L] + 1e-12 * (1 + abs(b[2L]))
+}
+
+# Emissions of state i at observations a:b (a <= b)
+.emis <- function(i, a, b, par) {
+  z <- if (is.null(par$ZZ)) 0 else par$ZZ[i, b] - (if (a > 1L) par$ZZ[i, a - 1L] else 0L)
+  c(z, par$GG[i, b] - (if (a > 1L) par$GG[i, a - 1L] else 0))
+}
+
+# `steps` self-transitions of state i (no factor if steps = 0)
+.stay <- function(i, steps, par) {
+  if (steps <= 0L) return(c(0, 0))
+  qii <- par$qq[i, i]
+  if (qii == -Inf) c(steps, 0) else c(0, steps * qii)
+}
+
+# Segment in state i on a:b
+.seg <- function(i, a, b, par) .stay(i, b - a, par) + .emis(i, a, b, par)
+
+# Entering state i at observation l from state x0
+.entry <- function(i, l, x0, par) .factor(if (l == 1L) par$logPi[i] else par$qq[x0, i])
+
+# Transition i -> j
+.q <- function(i, j, par) .factor(par$qq[i, j])
+
+# ── Path scores ───────────────────────────────────────────────────────────────
+
+#' Log-probability of a path
+#'
+#' @param xx Path (states in 1, ..., m)
 #' @param par Model parameters
 #'
-#' @return Scalar log-probability
+#' @return \eqn{\log P(X = x, Y = y)}
 #' @keywords internal
 G0 <- function(xx, par) {
-  kk <- which(diff(xx) != 0)
-  SS <- cbind(c(1, kk + 1), c(kk, par$n))
-  SS.n <- nrow(SS)
-
-  # Initial state
-  tmp0 <- par$logPi[xx[1]]
-
-  # Transitions from i to i
-  tmp1 <- sum((SS[, 2] - SS[, 1]) * diag(par$qq)[xx[SS[, 1]]])
-
-  # Transitions from i to j
-  tmp2 <- sum(par$qq[cbind(xx[SS[-SS.n, 2]], xx[SS[-1, 1]])])
-
-  # Observations when at state i
-  tmp3 <- rep(0, SS.n)
-  for (k in 1:SS.n) {
-    xk <- xx[SS[k, 1]]
-    tmp3[k] <- par$GG[xk, SS[k, 2]] -
-      ifelse(k == 1, 0, par$GG[xk, SS[k - 1, 2]])
+  par <- .prepare_model(par)
+  n <- par$n
+  starts <- c(1L, which(diff(xx) != 0) + 1L)
+  ends <- c(starts[-1L] - 1L, n)
+  res <- .factor(par$logPi[xx[1L]])
+  for (u in seq_along(starts)) {
+    res <- res + .seg(xx[starts[u]], starts[u], ends[u], par)
+    if (u > 1L) res <- res + .q(xx[ends[u - 1L]], xx[starts[u]], par)
   }
-  tmp3 <- sum(tmp3)
-
-  return(tmp0 + tmp1 + tmp2 + tmp3)
+  .logp(res)
 }
 
-#' Score of a one-segment path on an interval
+#' Log-probability of a path, computed in C++
 #'
-#' @param l Left endpoint of the interval
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param i1 State of the segment
+#' @inheritParams G0
+#' @return \eqn{\log P(X = x, Y = y)}
+#' @keywords internal
+.path_logp <- function(xx, par) {
+  par <- .prepare_model(par)
+  path_logp_cpp(as.integer(xx), par$logPi, par$qq, par$GG, par$ZZ)
+}
+
+#' Score of a 1-, 2- or 3-segment path on a window
+#'
+#' @param l,r End points of the window
+#' @param k1,k2 Change points: the segments are `l:(k1-1)`, `k1:(k2-1)` and
+#'   `k2:r`
+#' @param x0 State preceding the window (unused if `l = 1`)
+#' @param i1,i2,i3 States of the segments
 #' @param par Model parameters
 #'
-#' @return Scalar score
+#' @return The score \code{c(z, v)} of the path: its number z of
+#'   zero-probability factors and the sum v of the logs of the other factors
+#' @name G_scores
 #' @keywords internal
+NULL
+
+#' @rdname G_scores
 G1 <- function(l, r, x0, i1, par) {
-  qq <- par$qq
-  GG <- par$GG
-  tmp <- rep(0, 3)
-  tmp[1] <- (l > 1) * qq[x0, i1] + (l == 1) * par$logPi[i1]
-  tmp[2] <- (r - l) * qq[i1, i1]
-  tmp[3] <- GG[i1, r] - ifelse(l > 1, GG[i1, l - 1], 0)
-  return(sum(tmp))
+  .entry(i1, l, x0, par) + .seg(i1, l, r, par)
 }
 
-#' Score of a two-segment path on an interval
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 Change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param i1 State of the first segment
-#' @param i2 State of the second segment
-#' @param par Model parameters
-#'
-#' @return Scalar score
-#' @keywords internal
+#' @rdname G_scores
 G2 <- function(l, k1, r, x0, i1, i2, par) {
-  qq <- par$qq
-  GG <- par$GG
-  tmp <- rep(0, 6)
-  tmp[1] <- (l > 1) * qq[x0, i1] + (l == 1) * par$logPi[i1]
-  tmp[2] <- (k1 - l - 1) * qq[i1, i1]
-  tmp[3] <- qq[i1, i2]
-  tmp[4] <- (r - k1) * qq[i2, i2]
-  tmp[5] <- GG[i1, k1 - 1] - ifelse(l > 1, GG[i1, l - 1], 0)
-  tmp[6] <- GG[i2, r] - GG[i2, k1 - 1]
-  return(sum(tmp))
+  .entry(i1, l, x0, par) + .seg(i1, l, k1 - 1L, par) + .q(i1, i2, par) +
+    .seg(i2, k1, r, par)
 }
 
-#' Score of a three-segment path on an interval
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 First change point
-#' @param k2 Second change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param i1 State of the first segment
-#' @param i2 State of the second segment
-#' @param i3 State of the third segment
-#' @param par Model parameters
-#'
-#' @return Scalar score
-#' @keywords internal
+#' @rdname G_scores
 G3 <- function(l, k1, k2, r, x0, i1, i2, i3, par) {
-  qq <- par$qq
-  GG <- par$GG
-  tmp <- rep(0, 9)
-  tmp[1] <- (l > 1) * qq[x0, i1] + (l == 1) * par$logPi[i1]
-  tmp[2] <- (k1 - l - 1) * qq[i1, i1]
-  tmp[3] <- qq[i1, i2]
-  tmp[4] <- (k2 - k1 - 1) * qq[i2, i2]
-  tmp[5] <- qq[i2, i3]
-  tmp[6] <- (r - k2) * qq[i3, i3]
-  tmp[7] <- GG[i1, k1 - 1] - ifelse(l > 1, GG[i1, l - 1], 0)
-  tmp[8] <- GG[i2, k2 - 1] - GG[i2, k1 - 1]
-  tmp[9] <- GG[i3, r] - GG[i3, k2 - 1]
-  return(sum(tmp))
+  .entry(i1, l, x0, par) + .seg(i1, l, k1 - 1L, par) + .q(i1, i2, par) +
+    .seg(i2, k1, k2 - 1L, par) + .q(i2, i3, par) + .seg(i3, k2, r, par)
 }
 
-#' Best one-segment score on an interval, maximised over states
-#'
-#' @param l Left endpoint of the interval
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Scalar best score
-#' @keywords internal
-H1 <- function(l, r, x0, par) {
-  h_star <- -Inf
-  for (i1 in par$mseq) {
-    h_star.new <- G1(l, r, x0, i1, par)
-    if (h_star.new > h_star) {
-      h_star <- h_star.new
-    }
-  }
-  return(h_star)
-}
+# ── Best paths over the states ───────────────────────────────────────────────
 
-#' Best two-segment score on an interval, maximised over states
+#' Best 1-, 2- or 3-segment path on a window for given change points
 #'
-#' @param l Left endpoint of the interval
-#' @param k1 Change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
+#' The maximum over the states, with ties resolved as in the C++ core: by the
+#' order i1 for `argH1`, (i1, i2) for `argH2`, and (i2, then i1 and i3) for
+#' `argH3`, whose maximum is computed in O(m^2) operations through the chain
+#' structure of the 3-segment score.
 #'
-#' @return Scalar best score
-#' @keywords internal
-H2 <- function(l, k1, r, x0, par) {
-  mseq <- par$mseq
-  h_star <- -Inf
-  for (i1 in mseq) {
-    for (i2 in mseq[-i1]) {
-      h_star.new <- G2(l, k1, r, x0, i1, i2, par)
-      if (h_star.new > h_star) {
-        h_star <- h_star.new
-      }
-    }
-  }
-  return(h_star)
-}
+#' @inheritParams G_scores
+#' @return `argH*`: a list with the change points `k_star`, the states
+#'   `i_star`, the log-likelihood `h_star` of the best path and its score
+#'   `score` (see [G_scores]); `H*`: the score.
+#' @name argH
+NULL
 
-#' Best three-segment score on an interval, maximised over states
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 First change point
-#' @param k2 Second change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Scalar best score
-#' @keywords internal
-H3 <- function(l, k1, k2, r, x0, par) {
-  mseq <- par$mseq
-  h_star <- -Inf
-  for (i1 in mseq) {
-    for (i2 in mseq[-i1]) {
-      for (i3 in mseq[-i2]) {
-        h_star.new <- G3(l, k1, k2, r, x0, i1, i2, i3, par)
-        if (h_star.new > h_star) {
-          h_star <- h_star.new
-        }
-      }
-    }
-  }
-  return(h_star)
-}
-
-#' Dispatch to H1, H2, or H3 depending on the change-point configuration
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 First candidate change point
-#' @param k2 Second candidate change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Scalar best score
-#' @keywords internal
-HD_wrap <- function(l, k1, k2, r, x0, par) {
-  kk <- unique(sort(c(k1, k2)))
-  if (length(kk) == 2) {
-    if (l < kk[1]) {
-      h_star <- H3(l, kk[1], kk[2], r, x0, par)
-    } else {
-      h_star <- H2(l, kk[2], r, x0, par)
-    }
-  } else {
-    if (l < kk) {
-      h_star <- H2(l, kk, r, x0, par)
-    } else {
-      h_star <- H1(l, r, x0, par)
-    }
-  }
-  return(h_star)
-}
-
-#' Compute best path with one segment on the interval l:r
-#'
-#' @param l Left endpoint of the interval
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Change point (\code{NULL}), state value and H1-value
+#' @rdname argH
 #' @export
 argH1 <- function(l, r, x0, par) {
-  k_star <- NULL
-  i_star <- 1
-  h_star <- -Inf
-  for (i1 in par$mseq) {
-    h_star.new <- G1(l, r, x0, i1, par)
-    if (h_star.new > h_star) {
-      k_star <- NULL
-      i_star <- i1
-      h_star <- h_star.new
-    }
+  i_star <- 1L
+  best <- .NONE
+  for (i in seq_len(par$m)) {
+    v <- G1(l, r, x0, i, par)
+    if (.better(v, best)) { i_star <- i; best <- v }
   }
-  return(list(
-    k_star = k_star,
-    i_star = i_star,
-    h_star = h_star
-  ))
+  list(k_star = NULL, i_star = i_star, h_star = .logp(best), score = best)
 }
 
-#' Compute best path with two segments and jump at k1 on the interval l:r
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 Change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Change point (\code{k1}), state values and H2-value
+#' @rdname argH
 #' @export
 argH2 <- function(l, k1, r, x0, par) {
-  mseq <- par$mseq
-  k_star <- NULL
-  i_star <- 1
-  h_star <- -Inf
-  for (i1 in mseq) {
-    for (i2 in mseq[-i1]) {
-      h_star.new <- G2(l, k1, r, x0, i1, i2, par)
-      if (h_star.new > h_star) {
-        k_star <- k1
-        i_star <- c(i1, i2)
-        h_star <- h_star.new
-      }
-    }
+  m <- par$m
+  if (m < 2L) return(list(k_star = k1, i_star = c(1L, 1L), h_star = -Inf, score = .NONE))
+  a  <- lapply(seq_len(m), function(i) .entry(i, l, x0, par) + .seg(i, l, k1 - 1L, par))
+  cc <- lapply(seq_len(m), function(i) .seg(i, k1, r, par))
+  i_star <- c(1L, 2L)
+  best <- .NONE
+  for (i1 in seq_len(m)) for (i2 in seq_len(m)) {
+    if (i2 == i1) next
+    v <- a[[i1]] + .q(i1, i2, par) + cc[[i2]]
+    if (.better(v, best)) { i_star <- c(i1, i2); best <- v }
   }
-  return(list(
-    k_star = k_star,
-    i_star = i_star,
-    h_star = h_star
-  ))
+  list(k_star = k1, i_star = i_star, h_star = .logp(best), score = best)
 }
 
-#' Compute best path with three segments and jumps at k1, k2 on the interval l:r
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 First change point
-#' @param k2 Second change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return Change points (\code{k1, k2}), state values and H3-value
+#' @rdname argH
 #' @export
 argH3 <- function(l, k1, k2, r, x0, par) {
-  mseq <- par$mseq
-  k_star <- NULL
-  i_star <- 1
-  h_star <- -Inf
-  for (i1 in mseq) {
-    for (i2 in mseq[-i1]) {
-      for (i3 in mseq[-i2]) {
-        h_star.new <- G3(l, k1, k2, r, x0, i1, i2, i3, par)
-        if (h_star.new > h_star) {
-          k_star <- c(k1, k2)
-          i_star <- c(i1, i2, i3)
-          h_star <- h_star.new
-        }
-      }
+  m <- par$m
+  if (m < 2L) return(list(k_star = c(k1, k2), i_star = c(2L, 1L, 2L), h_star = -Inf, score = .NONE))
+  a  <- lapply(seq_len(m), function(i) .entry(i, l, x0, par) + .seg(i, l, k1 - 1L, par))
+  cc <- lapply(seq_len(m), function(i) .seg(i, k2, r, par))
+  i_star <- c(2L, 1L, 2L)
+  best <- .NONE
+  for (i2 in seq_len(m)) {
+    j1 <- j3 <- if (i2 == 1L) 2L else 1L
+    A <- C <- .NONE
+    for (j in seq_len(m)) {
+      if (j == i2) next
+      u <- a[[j]] + .q(j, i2, par)
+      if (.better(u, A)) { A <- u; j1 <- j }
+      w <- .q(i2, j, par) + cc[[j]]
+      if (.better(w, C)) { C <- w; j3 <- j }
     }
+    t <- A + .seg(i2, k1, k2 - 1L, par) + C
+    if (.better(t, best)) { i_star <- c(j1, i2, j3); best <- t }
   }
-  return(list(
-    k_star = k_star,
-    i_star = i_star,
-    h_star = h_star
-  ))
+  list(k_star = c(k1, k2), i_star = i_star, h_star = .logp(best), score = best)
 }
 
-#' Dispatch to argH1, argH2, or argH3 depending on the change-point
-#' configuration
-#'
-#' @param l Left endpoint of the interval
-#' @param k1 First candidate change point
-#' @param k2 Second candidate change point
-#' @param r Right endpoint of the interval
-#' @param x0 Previous state
-#' @param par Model parameters
-#'
-#' @return List with k_star, i_star, h_star
-#' @keywords internal
-argHD_wrap <- function(l, k1, k2, r, x0, par) {
-  kk <- unique(sort(c(k1, k2)))
-  if (length(kk) == 2) {
-    if (l < kk[1]) {
-      tmp <- argH3(l, kk[1], kk[2], r, x0, par)
-    } else {
-      tmp <- argH2(l, kk[2], r, x0, par)
-    }
-  } else {
-    if (l < kk) {
-      tmp <- argH2(l, kk, r, x0, par)
-    } else {
-      tmp <- argH1(l, r, x0, par)
-    }
-  }
-  return(tmp)
-}
+#' @rdname argH
+H1 <- function(l, r, x0, par) argH1(l, r, x0, par)$score
+
+#' @rdname argH
+H2 <- function(l, k1, r, x0, par) argH2(l, k1, r, x0, par)$score
+
+#' @rdname argH
+H3 <- function(l, k1, k2, r, x0, par) argH3(l, k1, k2, r, x0, par)$score

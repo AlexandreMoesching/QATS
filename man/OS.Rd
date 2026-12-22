@@ -18,7 +18,8 @@ OS(L, R, d0, fun, argfun, M = -1L)
 \item{argfun}{Function of one integer k returning a list with at least
 \code{h_star} (numeric score) and \code{i_star} (associated states).}
 
-\item{M}{Integer: initial probe position; computed automatically if < 0.}
+\item{M}{Integer: first probe; the default probe is used if M lies
+outside \code{[L, R]}.}
 }
 \value{
 A list with \code{k_star}, \code{i_star}, and \code{h_star}.
