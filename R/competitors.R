@@ -150,7 +150,7 @@ G_classifier.R <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
     if (n > 1) {
       for (k in (n - 1):1) {
         for (i in mseq) {
-          tmp[i] <- sum(pp[i, ] * f_mseq[, k] * beta_bar)
+          tmp[i] <- sum(pp[i, ] * f_mseq[, k + 1] * beta_bar)
         }
         beta_bar <- tmp / cc[k + 1]
         alpha_bar[, k] <- beta_bar * alpha[, k]
@@ -308,8 +308,8 @@ K_segmentation.R <- function(par, K_max = NULL) {
     for (i in mseq) {
       for (s in Kseq) {
         curr.max <- -Inf
-        i.max <- NA
-        s.max <- NA
+        i.max <- i  # valid placeholders if every candidate is -Inf
+        s.max <- s
         tmp <- -Inf
         for (j in mseq) {
           t <- ifelse(j == i, s, s - 1)

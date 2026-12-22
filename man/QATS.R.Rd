@@ -29,7 +29,7 @@ A list with
 \describe{
 \item{xx}{(integer vector length n) estimated hidden path}
 \item{logp}{(numeric) log-probability of \code{xx}}
-\item{time}{\code{difftime} object giving CPU time}
+\item{time}{\code{difftime} object giving the elapsed (wall-clock) time}
 }
 }
 \description{

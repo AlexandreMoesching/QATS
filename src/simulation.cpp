@@ -46,6 +46,7 @@ arma::mat QATS_nseeds_norm_cpp(int n, int m,
       UU    = 1;
       start = high_resolution_clock::now();
       for (int i = 0; i < n_rep; i++) {
+        SS[0] = 0; UU = 1;  // restart from the trivial partition
         QATS_cpp(xx, zz, SS, UU, n, params, options);
       }
       stop = high_resolution_clock::now();
@@ -119,6 +120,7 @@ List QATS_vs_Viterbi_norm_cpp(int n, int m,
     UU    = 1;
     start = high_resolution_clock::now();
     for (int i = 0; i < n_rep; i++) {
+      SS[0] = 0; UU = 1;  // restart from the trivial partition
       QATS_cpp(xx, zz, SS, UU, n, params, options);
     }
     stop = high_resolution_clock::now();
@@ -208,6 +210,7 @@ List compare_norm_cpp(int n, int m,
     UU    = 1;
     start = high_resolution_clock::now();
     for (int i = 0; i < n_rep; i++) {
+      SS[0] = 0; UU = 1;  // restart from the trivial partition
       QATS_cpp(xx, zz, SS, UU, n, params, options);
     }
     stop = high_resolution_clock::now();
@@ -225,7 +228,7 @@ List compare_norm_cpp(int n, int m,
 
 double lp_norm_cpp(const arma::ivec& xx_0, const arma::ivec& xx_1, int n, int p) {
   if (p > 0) {
-    return pow(sum(pow(abs(arma::conv_to<arma::vec>::from(xx_1 - xx_0)), p)), 1.0/p) / n;
+    return pow(sum(pow(abs(arma::conv_to<arma::vec>::from(xx_1 - xx_0)), p)) / n, 1.0/p);
   } else {
     return (double)arma::accu(xx_1 != xx_0) / n;
   }

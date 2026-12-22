@@ -46,11 +46,20 @@
       return(list(SS = matrix(c(1L, par$n), nrow = 1L), UU = 1L))
     }
   }
-  stopifnot(
-    is.matrix(opts$SS), ncol(opts$SS) == 2L,
-    all(opts$SS[, 1L] >= 1L & opts$SS[, 2L] <= par$n),
-    all(opts$SS[, 1L] <= opts$SS[, 2L])
-  )
+  SS <- opts$SS
+  if (!is.matrix(SS) || !is.numeric(SS) || ncol(SS) != 2L || nrow(SS) < 1L ||
+      anyNA(SS) || any(SS != round(SS))) {
+    stop("opts$SS must be an integer matrix with two columns [l, r].")
+  }
+  storage.mode(SS) <- "integer"
+  U <- nrow(SS)
+  if (SS[1L, 1L] != 1L || SS[U, 2L] != par$n || any(SS[, 1L] > SS[, 2L]) ||
+      (U > 1L && any(SS[-1L, 1L] != SS[-U, 2L] + 1L))) {
+    stop("opts$SS must partition 1:n into consecutive intervals: ",
+         "SS[1, 1] = 1, SS[nrow(SS), 2] = n, l <= r in every row, ",
+         "and each l equal to the previous r + 1.")
+  }
+  opts$SS <- SS
   if (cpp) {
     list(SS = opts$SS[, 1L] - 1L, UU = nrow(opts$SS))
   } else {
@@ -98,7 +107,7 @@
 #'   \describe{
 #'     \item{xx}{(integer vector length n) estimated hidden path}
 #'     \item{logp}{(numeric) log-probability of \code{xx}}
-#'     \item{time}{\code{difftime} object giving CPU time}
+#'     \item{time}{\code{difftime} object giving the elapsed (wall-clock) time}
 #'   }
 #' @examples
 #' \dontrun{
@@ -381,8 +390,13 @@ OS <- function(L, R, d0, fun, argfun, M = -1L) {
     }
   }
 
-  k_star <- integer(0L); i_star <- integer(0L); h_star <- -Inf
+  # Final scan of [L, R]. It starts at M and moves only on a strict
+  # improvement, so that on ties the point M, which is at least as high as
+  # every point probed so far, is kept. This makes the result a local maximum.
+  tmp <- argfun(M)
+  k_star <- M; i_star <- tmp$i_star; h_star <- tmp$h_star
   for (k in seq.int(L, R)) {
+    if (k == M) next
     tmp <- argfun(k)
     if (tmp$h_star > h_star) {
       k_star <- k; i_star <- tmp$i_star; h_star <- tmp$h_star

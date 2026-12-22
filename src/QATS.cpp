@@ -24,13 +24,19 @@ List QATS_timer_cpp(int d0, int n_seeds, bool rotate, int n_rep,
                     const arma::mat& GG, arma::ivec SS, int UU) {
   // Preallocation
   arma::ivec xx(n), zz(n);
+  const arma::ivec SS0 = SS;  // initial partition (left end points)
+  const int UU0 = UU;
   SS.resize(n);
   const par    params  = {m, logPi, qq, GG};
   const opts   options = {d0, n_seeds, rotate};
   // Get starting time point
   auto start = high_resolution_clock::now();
-  // Do stuff
+  // Each repetition restarts from the initial partition: QATS_cpp() refines
+  // SS and UU in place, so without the reset later repetitions would only
+  // confirm the final partition.
   for (int i = 0; i < n_rep; i++) {
+    for (int j = 0; j < UU0; j++) SS[j] = SS0[j];
+    UU = UU0;
     QATS_cpp(xx, zz, SS, UU, n, params, options);
   }
   // Get ending time point
@@ -67,7 +73,7 @@ void QATS_cpp(arma::ivec& xx, arma::ivec& zz, arma::ivec& SS, int& UU,
     } else { // du >= 3
       OSH2_cpp(tmp_2, win, par, opts);
       OSH3_cpp(tmp_3, win, par, opts);
-      if (tmp_2.h_star > tmp_3.h_star) {
+      if (tmp_2.h_star >= tmp_3.h_star) {  // ties: fewer change points, as in R
         tmp_star = tmp_2;
         k_star_n = 1;
       } else {
@@ -129,8 +135,11 @@ void OSH2_cpp(kih& res, const lrx0& lrx0, const par& par, const opts& opts) {
       if (right_larger) R = W; else L = W;
     }
   }
-  // Full search on the final narrow interval
+  // Full search on the final narrow interval, starting at M and moving only on
+  // a strict improvement (ties keep M, which makes the result a local maximum)
+  res = argH2(M, lrx0, par);
   for (int k1 = L; k1 <= R; k1++) {
+    if (k1 == M) continue;
     tmp = argH2(k1, lrx0, par);
     if (tmp.h_star > res.h_star) res = tmp;
   }
@@ -140,10 +149,14 @@ void OSH3_cpp(kih& res, const lrx0& lrx0, const par& par, const opts& opts) {
   kih tmp;
   res.h_star = R_NegInf;
   if (lrx0.r - lrx0.l > opts.d0) {
+    int prev_seed = -1;
     for (int i = 1; i <= opts.n_seeds; i++) {
-      tmp.k_star[0] = -1;
-      tmp.k_star[1] = (int)floor(lrx0.l + 2
+      const int seed = (int)floor(lrx0.l + 2
         + (i * 1.0) / (opts.n_seeds + 1) * (lrx0.r - lrx0.l - 1.0));
+      if (seed == prev_seed) continue;  // duplicate seed, as unique() in R
+      prev_seed = seed;
+      tmp.k_star[0] = -1;
+      tmp.k_star[1] = seed;
       OSH3_k0_cpp(tmp, lrx0, par, opts);
       if (tmp.h_star > res.h_star) res = tmp;
     }
@@ -209,7 +222,10 @@ void OSH3_k0_dir_cpp(kih& tmp, int tau,
         if (right_larger) R = W; else L = W;
       }
     }
+    tmp.k_star[0] = M;
+    tmp.h_star = H3(M, tmp.k_star[1], lrx0, par);
     for (int k1 = L; k1 <= R; k1++) {
+      if (k1 == M) continue;
       h_tmp = H3(k1, tmp.k_star[1], lrx0, par);
       if (h_tmp > tmp.h_star) { tmp.k_star[0] = k1; tmp.h_star = h_tmp; }
     }
@@ -237,7 +253,10 @@ void OSH3_k0_dir_cpp(kih& tmp, int tau,
         if (right_larger) R = W; else L = W;
       }
     }
+    tmp.k_star[1] = M;
+    tmp.h_star = H3(tmp.k_star[0], M, lrx0, par);
     for (int k2 = L; k2 <= R; k2++) {
+      if (k2 == M) continue;
       h_tmp = H3(tmp.k_star[0], k2, lrx0, par);
       if (h_tmp > tmp.h_star) { tmp.k_star[1] = k2; tmp.h_star = h_tmp; }
     }
@@ -272,7 +291,10 @@ void OSH3_k0_diag_cpp(kih& tmp,
       if (right_larger) R = W; else L = W;
     }
   }
+  tmp.k_star = {M, M + 1};
+  tmp.h_star = H3(M, M + 1, lrx0, par);
   for (int k1 = L; k1 <= R; k1++) {
+    if (k1 == M) continue;
     h_tmp = H3(k1, k1 + 1, lrx0, par);
     if (h_tmp > tmp.h_star) {
       tmp.k_star = {k1, k1 + 1};

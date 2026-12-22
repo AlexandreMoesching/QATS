@@ -139,7 +139,7 @@ arma::vec G_classifier_cpp(double C1, double C2, double C3, double C4,
       for (int k = n - 2; k >= 0; k--) {
         for (int i = 0; i < m; i++) {
           double s = 0.0;
-          for (int j = 0; j < m; j++) s += pp(i, j) * f_mseq(j, k) * beta_bar(j);
+          for (int j = 0; j < m; j++) s += pp(i, j) * f_mseq(j, k + 1) * beta_bar(j);
           tmp[i] = s;
         }
         for (int j = 0; j < m; j++) beta_bar(j) = tmp[j] / cc[k + 1];
@@ -303,7 +303,7 @@ arma::mat K_segmentation_cpp(int K_max, int n, int m,
     for (int k = 1; k < n; k++) {
       for (int i = 0; i < m; i++) {
         for (int s = 0; s < K_max; s++) {
-          curr_max = R_NegInf; i_max = m; s_max = K_max;
+          curr_max = R_NegInf; i_max = i; s_max = s;
           for (int j = 0; j < m; j++) {
             t = (j == i) ? s : s - 1;
             tmp = (t >= 0) ? gamma(j, k-1, t) + qq(j, i) : R_NegInf;
