@@ -4,3 +4,6 @@
 ^README\.Rmd$
 ^exec$
 ^.*\.pdf$
+^\.claude$
+^QATS\.code-workspace$
+^README\.html$
