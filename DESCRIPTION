@@ -1,6 +1,6 @@
 Package: QATS
 Title: An Efficient Decoding Procedure for Hidden Markov Models
-Version: 1.4
+Version: 1.5.0
 Authors@R: c(
     person("Alexandre", "Moesching", 
     email = "alexandre.moesching@roche.com", 
@@ -21,13 +21,13 @@ Description: In hidden Markov models, one observes a noisy version of an
     size of the state space. Assuming that the observation sequence is stored as 
     specific cumulative sums, we present Quick Adaptive Ternary Segmentation 
     (QATS), a procedure which decodes the hidden sequence in polylogarithmic 
-    computational complexity in the size of the sequence, and cubic in the size 
-    of the state space. In essence, the estimated sequence of states 
+    computational complexity in the size of the sequence, and quadratic in the 
+    size of the state space. In essence, the estimated sequence of states 
     sequentially maximizes local likelihood scores among all local paths with at 
     most three segments. The latter search is performed only approximately using 
     an adaptive search procedure. The resulting sequence is admissible in the 
     sense that all transitions occur with positive probability.
-Year: 2025
+Year: 2026
 URL: https://github.com/AlexandreMoesching/QATS.git
 License: MIT + file LICENSE
 Encoding: UTF-8

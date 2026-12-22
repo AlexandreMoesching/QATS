@@ -1,0 +1,62 @@
+# QATS 1.5.0
+
+## New interface
+
+* `qats()` is the new entry point. It returns an object of class `"qats"`
+  with the segments of the decoded path, the path itself (optional), its
+  log-likelihood, the number of zero-probability factors, the number of
+  windows examined and the run time, with `print()`, `summary()`, `plot()`
+  and `as.integer()` methods. `engine = "R"` runs the reference
+  implementation of the same algorithm.
+* `hmm_par()` builds a model from any matrix of log emission densities, for
+  emission distributions other than those of `set.par()`.
+* `citation("QATS")` gives the JCGS reference.
+
+## Faster C++ core
+
+* One templated implementation of the scores, the optimistic search and the
+  segmentation replaces the four copies of the previous version.
+* The best three-segment path for given change points is found in
+  O(m^2) operations instead of O(m^3) (for m >= 4).
+* Pending windows are kept on a stack and the log-likelihood is accumulated
+  from the accepted segments, so a decoding takes O(s m^2 log n) operations
+  for s segments; the path is only expanded on request.
+* The model is read in place from R memory, without copies.
+* For m = 10 states, decoding is about three times faster than in 1.4.
+
+## Zero probabilities and input checks
+
+* Zero emission densities (`-Inf` in `g_mseq`) and zero transition
+  probabilities (`-Inf` in `qq`) are handled as in Section 2.3 of the paper:
+  scores count the zero factors first. QATS previously stalled or returned
+  paths of probability zero in these cases.
+* Models are validated: dimensions, `NA`/`NaN`/`+Inf` values, all-zero
+  initial distributions, and initial partitions (`opts$SS`, `init`).
+
+## Bug fixes
+
+* Timings with `n.rep > 1` (in `QATS.CPP()` and the simulation drivers)
+  restarted from the finished partition, so they underestimated the run time
+  of QATS. Each repetition now starts from scratch.
+* `lp_norm()` and its C++ counterpart divided the p-norm by n instead of
+  n^(1/p): for `p = 2` they returned sqrt(sum of squared differences) / n,
+  which shrinks like 1 / sqrt(n). They now return the mean
+  (mean |x - y|^p)^(1/p); `p = 0` and `p = 1` are unchanged.
+* `G_classifier.CPP()` and `G_classifier.R()` used the wrong column in the
+  backward pass.
+* The final scan of the optimistic search could return a point worse than
+  the one it started from; ties are now broken consistently in R and C++,
+  with the same relative tolerance.
+* `K_segmentation.*()` returned uninitialised values when some K could not
+  be reached; the sampler could return state m + 1 because of rounding.
+
+## Other changes
+
+* ggplot2 moved to Suggests; it is only needed for the diagnostic plots.
+* Internal functions (`HD_wrap()`, `argHD_wrap()`, `QATS_timer_cpp()`) were
+  removed. `argH1()`--`argH3()`, `display.vec()`, `display.mat()` and the
+  simulation drivers remain exported but are documented as internal.
+* Tests now cover the bug fixes, the C++ and R implementations against each
+  other and against brute force, zero probabilities, and the new interface.
+  GitHub Actions run `R CMD check` on macOS, Windows and Linux, plus builds
+  with C++ assertions and with AddressSanitizer.

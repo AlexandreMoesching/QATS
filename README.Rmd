@@ -21,9 +21,9 @@ knitr::opts_chunk$set(
 <!-- badges: start -->
 <!-- badges: end -->
 
-**QATS** (Quick Adaptive Ternary Segmentation) is an R package for decoding hidden Markov models (HMMs) in polylogarithmic time in the sequence length and cubic time in the number of states.
+**QATS** (Quick Adaptive Ternary Segmentation) is an R package for decoding hidden Markov models (HMMs) in polylogarithmic time in the sequence length and quadratic time in the number of states.
 
-Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. QATS achieves $O(m^3 \log^2 n)$ complexity by combining a divide-and-conquer strategy with an adaptive ternary segmentation step, making it orders of magnitude faster on long sequences while producing near-identical decoded paths.
+Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. Once the cumulative sums of the log emission densities are available, QATS decodes a sequence with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining a divide-and-conquer strategy with an adaptive ternary segmentation step. On long sequences with few change points this makes it orders of magnitude faster than Viterbi, with nearly the same decoded paths.
 
 > Moesching, A., Li, H. and Munk, A. (2025). Quick Adaptive Ternary Segmentation for decoding hidden Markov models. *Journal of Computational and Graphical Statistics*. [doi:10.1080/10618600.2025.2572328](https://doi.org/10.1080/10618600.2025.2572328)
 
@@ -93,13 +93,14 @@ ggplot(df) +
 ```{r decode}
 vit  <- Viterbi.CPP(par)
 pmap <- PMAP.CPP(par)
-qats <- QATS.CPP(par)
+fit  <- qats(par)
+fit
 ```
 
 ```{r decode-plot, fig.height=3}
 df_paths <- data.frame(
   k = rep(seq_len(n), 3),
-  x = c(xx.0, vit$xx, qats$xx),
+  x = c(xx.0, vit$xx, fit$path),
   Method = factor(
     rep(c("Truth", "Viterbi", "QATS"), each = n),
     levels = c("Truth", "Viterbi", "QATS")
@@ -119,7 +120,7 @@ All three decoders agree on this example:
 ```{r agreement}
 c(Viterbi = sum(xx.0 != vit$xx),
   PMAP    = sum(xx.0 != pmap$xx),
-  QATS    = sum(xx.0 != qats$xx))
+  QATS    = sum(xx.0 != fit$path))
 ```
 
 ## Benchmark: all decoders on a long sequence
@@ -153,7 +154,7 @@ results <- rbind(
   {r <- PMAP.CPP(par);          run("PMAP",     r$xx, r$time)},
   {r <- G_classifier.CPP(par, 0, 1, 0, 1);
                                  run("gViterbi", r$xx, as.numeric(r$time))},
-  {r <- QATS.CPP(par);          run("QATS",     r$xx, r$time)}
+  {r <- qats(par);              run("QATS",     r$path, r$time)}
 )
 
 # K-segmentation (returns K_max paths)
@@ -300,18 +301,22 @@ res.QATS <- QATS.display(par$xx, res.Vit$xx, par)
 
 QATS targets the homogeneous HMM decoding problem: the transition matrix $\boldsymbol{p}$ is fixed over time. However, the emission distributions may vary freely across time steps -- the implementation only requires cumulative sums of the log-emission densities.
 
-For a fully non-homogeneous HMM where $\boldsymbol{p}^{(k)}$ changes with $k$, one can replace each use of the static $\boldsymbol{p}$ with the time-indexed $\boldsymbol{p}^{(k)}$ when computing transition log-probabilities, at no additional computational cost.
+For a fully non-homogeneous HMM where $\boldsymbol{p}^{(k)}$ changes with $k$, the same algorithm applies if one also precomputes the cumulative sums of the diagonal log-transition probabilities $\log p^{(k)}_{ii}$ (another $m \times n$ matrix); the decoding cost is then unchanged. This is not implemented in the package.
 
 ## Citation
 
 If you use QATS in your research, please cite:
 
 ```
-@article{moesching2025qats,
-  author  = {Moesching, Alexandre and Li, Housen and Munk, Axel},
-  title   = {Quick Adaptive Ternary Segmentation for Decoding Hidden {Markov} Models},
+@article{moesching2026qats,
+  author  = {M{\"o}sching, Alexandre and Li, Housen and Munk, Axel},
+  title   = {Quick Adaptive Ternary Segmentation: An Efficient Decoding Procedure
+             for Hidden {Markov} Models},
   journal = {Journal of Computational and Graphical Statistics},
-  year    = {2025},
+  volume  = {35},
+  number  = {2},
+  pages   = {865--879},
+  year    = {2026},
   doi     = {10.1080/10618600.2025.2572328}
 }
 ```

@@ -1,0 +1,14 @@
+bibentry(
+  bibtype = "Article",
+  key     = "moesching2026qats",
+  title   = "Quick Adaptive Ternary Segmentation: An Efficient Decoding Procedure for Hidden {M}arkov Models",
+  author  = c(person("Alexandre", "M\u00f6sching"),
+              person("Housen", "Li"),
+              person("Axel", "Munk")),
+  journal = "Journal of Computational and Graphical Statistics",
+  year    = "2026",
+  volume  = "35",
+  number  = "2",
+  pages   = "865--879",
+  doi     = "10.1080/10618600.2025.2572328"
+)
