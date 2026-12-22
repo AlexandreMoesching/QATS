@@ -17,8 +17,8 @@ of the log emission densities are available, QATS decodes a sequence
 with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining
 a divide-and-conquer strategy with an adaptive ternary segmentation
 step. On long sequences with few change points this makes it much faster
-than Viterbi (at $n = 10^6$, about 100 times with a single change point
-and 20 to 40 times with ten), with nearly the same decoded paths. When
+than Viterbi (at $n = 10^6$, 80 to 150 times with a single change point
+and 30 to 45 times with ten), with nearly the same decoded paths. When
 the hidden state changes often, roughly more than once per thousand
 observations, Viterbi is faster (see the [scaling
 study](#scaling-study)).
@@ -109,7 +109,7 @@ fit
 #> QATS decoding of 1001 observations with 5 states
 #>   segments:       8 (7 change points)
 #>   log-likelihood: -802.8333
-#>   time:           0.107 ms (cpp)
+#>   time:           0.0654 ms (cpp)
 ```
 
 ``` r
@@ -289,10 +289,10 @@ ggplot(sim, aes(x = p, y = ratio_q50,
 
 The speed advantage grows with the sequence length $n$ and is largest
 when change points are sparse (small $p$). At $n = 10^6 + 1$ with a
-single expected change point, QATS is 67 to 104 times faster than
+single expected change point, QATS is 80 to 150 times faster than
 Viterbi. The cost of Viterbi does not depend on the number of change
 points, while that of QATS grows with it, so Viterbi is faster when
-changes are frequent: QATS is faster in 121 of the 228 settings, and
+changes are frequent: QATS is faster in 137 of the 228 settings, and
 slower in all settings with $p \geq 5 \times 10^{-3}$.
 
 QATS is slightly less accurate than Viterbi: over the 228 settings, its

@@ -53,7 +53,7 @@
 * `exec/simulations/run_well_specified.R` measures accuracy (1000
   replications, in parallel) and run time (100 replications, one at a time)
   in separate runs; the README's scaling study was rerun this way. QATS is
-  67-104 times faster than Viterbi at n = 1e6 with one expected change
+  80-150 times faster than Viterbi at n = 1e6 with one expected change
   point, and slower than Viterbi when changes are more frequent than about
   one in a thousand observations. The speed-ups shown by the 1.4 README
   (above 1000 in the sparsest settings) were about ten times too large: that
