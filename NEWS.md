@@ -40,9 +40,13 @@
   from the accepted segments, so a decoding takes O(s m^2 log n) operations
   for s segments; the path is only expanded on request.
 * The model is read in place from R memory, without copies.
-* On identical data, decoding returns the same paths as 1.4 and is 3.3
-  times faster for m = 10 and 1.6 times faster for m = 5, about as fast for
-  m = 3, and 10-16% slower for m = 2.
+* The probes of the optimistic searches compute only the value of the best
+  split, with plain comparisons and in O(m^2) operations also for m <= 3;
+  the point a search returns is evaluated again with its states. This makes
+  decoding 1.15 (m = 2) to 2.8 (m = 10) times faster, with the same paths.
+* On identical data, decoding returns the same paths as 1.4 and is 9 times
+  faster for m = 10, 2.9 times faster for m = 5, 1.3 times faster for
+  m = 3, and as fast for m = 2.
 
 ## Simulation study
 

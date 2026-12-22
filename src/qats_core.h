@@ -263,6 +263,55 @@ Best<T> arg_h3(const Model& M, const Window& w, int k1, int k2, Scratch<T>& s) {
   return b;
 }
 
+// Values only, for the probes of the searches: the maxima over the states of
+// the 2- and 3-segment scores, without the maximising states. They use plain
+// comparisons, and for H3 the maximum over the outer states for each middle
+// state (O(m^2), also for m <= 3), which makes a probe up to three times
+// cheaper than arg_h2 or arg_h3. Those keep the first maximiser within the
+// tolerance of better(), so the values can differ by rounding and by at most
+// that tolerance; the searches compare probes with better(), and the point a
+// search returns is evaluated again with arg_h2 or arg_h3.
+inline void take_max(double& b, double v) { if (v > b) b = v; }
+inline void take_max(Score& b, const Score& v) {
+  if (v.z < b.z || (v.z == b.z && v.v > b.v)) b = v;
+}
+
+template <class T>
+typename T::S h2_value(const Model& M, const Window& w, int k, Scratch<T>& s) {
+  auto b = T::none();
+  auto* a = s.a.data();
+  auto* c = s.c.data();
+  for (int i = 0; i < M.m; i++) {
+    a[i] = M.entry<T>(i, w.l, w.x0) + M.seg<T>(i, w.l, k - 1);
+    c[i] = M.seg<T>(i, k, w.r);
+  }
+  for (int i1 = 0; i1 < M.m; i1++)
+    for (int i2 = 0; i2 < M.m; i2++)
+      if (i2 != i1) take_max(b, a[i1] + M.q<T>(i1, i2) + c[i2]);
+  return b;
+}
+
+template <class T>
+typename T::S h3_value(const Model& M, const Window& w, int k1, int k2, Scratch<T>& s) {
+  auto b = T::none();
+  auto* a = s.a.data();
+  auto* c = s.c.data();
+  for (int i = 0; i < M.m; i++) {
+    a[i] = M.entry<T>(i, w.l, w.x0) + M.seg<T>(i, w.l, k1 - 1);
+    c[i] = M.seg<T>(i, k2, w.r);
+  }
+  for (int i2 = 0; i2 < M.m; i2++) {
+    auto A = T::none(), C = T::none();
+    for (int j = 0; j < M.m; j++) {
+      if (j == i2) continue;
+      take_max(A, a[j] + M.q<T>(j, i2));
+      take_max(C, M.q<T>(i2, j) + c[j]);
+    }
+    take_max(b, A + M.seg<T>(i2, k1, k2 - 1) + C);
+  }
+  return b;
+}
+
 // ── Optimistic search ───────────────────────────────────────────────────────
 // Optimistic search (Kovacs et al., 2024) for a local maximum of `final_f` on
 // {L, ..., R}, with step ratio nu = 1/2, first probe M (the default probe if M
@@ -324,7 +373,7 @@ Best<T> search_h2(const Model& M, const Window& w, const Options& opts, Scratch<
   typename T::S hk;
   if (!opts.pairwise) {
     // One search over k of H2(k), the maximum over the pairs of states
-    auto f = [&](int k) { return arg_h2<T>(M, w, k, s).h; };
+    auto f = [&](int k) { return h2_value<T>(M, w, k, s); };
     const int k = search_1d<T>(w.l + 1, w.r, -1, opts, f, hk);
     return arg_h2<T>(M, w, k, s);
   }
@@ -363,15 +412,15 @@ typename T::S alternate(const Model& M, const Window& w, int seed, const Options
     if (tau == 0) {
       const int kk2 = k2;
       k1 = search_1d<T>(w.l + 1, kk2 - 1, k1, opts,
-                        [&](int k) { return arg_h3<T>(M, w, k, kk2, s).h; }, hk);
+                        [&](int k) { return h3_value<T>(M, w, k, kk2, s); }, hk);
     } else {
       const int kk1 = k1;
       k2 = search_1d<T>(kk1 + 1, w.r, k2, opts,
-                        [&](int k) { return arg_h3<T>(M, w, kk1, k, s).h; }, hk);
+                        [&](int k) { return h3_value<T>(M, w, kk1, k, s); }, hk);
     }
     if (k1 + 1 == k2) {
       k1 = search_1d<T>(w.l + 1, w.r - 1, k1, opts,
-                        [&](int k) { return arg_h3<T>(M, w, k, k + 1, s).h; }, hk);
+                        [&](int k) { return h3_value<T>(M, w, k, k + 1, s); }, hk);
       k2 = k1 + 1;
     }
     h_new = hk;  // = H3(k1, k2): the value of the last search's result
