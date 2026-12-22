@@ -16,8 +16,8 @@
 
 * `check = G` (in `qats()` and `QATS.CPP()`): before a window is accepted as
   constant, look for a segment of another state on a grid of G points, using
-  the largest increase of the cumulative log-likelihood ratio (O(m G) per
-  window). It recovers short segments that the optimistic search misses: in
+  the largest increase of the cumulative log-likelihood ratio (O(m G + m^3)
+  per window). It recovers short segments that the optimistic search misses: in
   simulations with n = 1e5 (18 settings), `check = 64` reduced the
   log-likelihood shortfall to Viterbi by a median factor of 11 (2.5 to 190;
   unchanged in one setting where it was already small), for up to 17% more

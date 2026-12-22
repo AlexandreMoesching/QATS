@@ -44,10 +44,10 @@
 #'   algorithm of the paper).
 #' @param check Integer \eqn{G \ge 0}. If positive, a window about to be
 #'   accepted as constant is first checked for a segment of another state on
-#'   a grid of \eqn{G} points, at a cost of \eqn{O(mG + m^2)} per window;
+#'   a grid of \eqn{G} points, at a cost of \eqn{O(mG + m^3)} per window;
 #'   this finds short segments that the optimistic search misses (any segment
 #'   longer than about \eqn{2/G} of the window). A value at least the
-#'   length of the sequence checks every point, at a cost of \eqn{O(m L)}
+#'   length of the sequence checks every point, at a cost of \eqn{O(m L + m^3)}
 #'   per window of length \eqn{L}. Default 0 (no check, the algorithm of the
 #'   paper).
 #'

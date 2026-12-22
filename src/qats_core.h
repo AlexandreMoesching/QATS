@@ -467,7 +467,8 @@ Best<T> search_h3(const Model& M, const Window& w, const Options& opts, Scratch<
 // l = p_0 < ... < p_G = r + 1 (a running minimum, O(G)) gives a candidate,
 // whose exact score (best states for those change points) is returned. A
 // segment longer than about 2 |w| / G overlaps a grid interval. Cost
-// O(m G + m^2) per window.
+// O(m min(G, |w|) + m^3) per window: for each of the m - 1 states b, a scan of
+// at most min(G, |w|) grid points and one exact score in O(m^2).
 inline Best<Plain> grid_check(const Model& M, const Window& w, int a, int G,
                               Scratch<Plain>& s) {
   Best<Plain> best;
