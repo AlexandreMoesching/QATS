@@ -43,3 +43,4 @@ order i1 for \code{argH1}, (i1, i2) for \code{argH2}, and (i2, then i1 and i3) f
 \code{argH3}, whose maximum is computed in O(m^2) operations through the chain
 structure of the 3-segment score.
 }
+\keyword{internal}

@@ -191,6 +191,7 @@ G3 <- function(l, k1, k2, r, x0, i1, i2, i3, par) {
 #'   `i_star`, the log-likelihood `h_star` of the best path and its score
 #'   `score` (see [G_scores]); `H*`: the score.
 #' @name argH
+#' @keywords internal
 NULL
 
 #' @rdname argH

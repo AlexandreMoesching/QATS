@@ -33,15 +33,16 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
-    ggplot2,
     graphics,
     grDevices,
     Rcpp,
-    stats
+    stats,
+    utils
 LinkingTo:
     Rcpp,
     RcppArmadillo
 Suggests:
+    ggplot2,
     plot3D,
     scales,
     testthat (>= 3.0.0)

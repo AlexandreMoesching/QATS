@@ -181,6 +181,7 @@ sample_norm_HMM_export_cpp <- function(n, m, Pi, pp, mu, sigma) {
 #'
 #' @return A matrix containing estimation times and errors for QATS
 #'
+#' @keywords internal
 #' @export
 QATS_nseeds_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
     .Call(`_QATS_QATS_nseeds_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
@@ -203,6 +204,7 @@ QATS_nseeds_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep
 #' @return A list containing estimation times and errors for both QATS and
 #' Viterbi
 #'
+#' @keywords internal
 #' @export
 QATS_vs_Viterbi_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
     .Call(`_QATS_QATS_vs_Viterbi_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
@@ -225,6 +227,7 @@ QATS_vs_Viterbi_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n
 #' @return A list containing estimation times and errors for QATS, Viterbi,
 #' and PMAP
 #'
+#' @keywords internal
 #' @export
 compare_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
     .Call(`_QATS_compare_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)

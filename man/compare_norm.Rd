@@ -36,3 +36,4 @@ and PMAP
 \description{
 Generate a sample and estimate paths using QATS, PMAP and Viterbi
 }
+\keyword{internal}

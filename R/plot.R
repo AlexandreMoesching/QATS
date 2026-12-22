@@ -73,6 +73,7 @@ H3_mat <- function(D, s, x0, par) {
 #' @keywords internal
 display.0 <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
                       par, SS = NULL, k_new = NULL) {
+  .need_ggplot2()
   n    <- par$n
   mseq <- par$mseq
 
@@ -147,6 +148,7 @@ display.1 <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
                       CP = NULL, l = 1,
                       res1 = NULL, t_star1 = NULL, k_star1 = NULL,
                       res2 = NULL, t_star2 = NULL, k_star2 = NULL) {
+  .need_ggplot2()
   n    <- par$n
   mseq <- par$mseq
 
@@ -255,8 +257,10 @@ display.1 <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
 #' @param display Whether or not to display the map
 #'
 #' @return Plot
+#' @keywords internal
 #' @export
 display.vec <- function(l, r, x0, par, display = TRUE) {
+  .need_ggplot2()
   res <- H2_vec_cpp(
     l - 1, r - 1, x0 - 1,
     par$m, par$logPi, par$qq, par$GG, par$ZZ
@@ -282,6 +286,7 @@ display.vec <- function(l, r, x0, par, display = TRUE) {
 #' @param display Whether or not to display the map
 #'
 #' @return Plot
+#' @keywords internal
 #' @export
 display.mat <- function(l, r, x0, par,
                         include.dim1 = FALSE,
@@ -332,6 +337,7 @@ display.mat <- function(l, r, x0, par,
 #' @export
 display.result <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
                            par, yy = NULL) {
+  .need_ggplot2()
   n    <- par$n
   mseq <- par$mseq
   seg0 <- .step_segments(xx.0, n)
@@ -383,3 +389,14 @@ display.result <- function(xx.0, xx.1 = NULL, xx.2 = NULL,
   print(p)
   invisible(p)
 }
+
+# ggplot2 is only needed for the diagnostic plots.
+.need_ggplot2 <- function() {
+  if (!requireNamespace("ggplot2", quietly = TRUE)) {
+    stop("Package 'ggplot2' is needed for this plot. ",
+         "Install it with install.packages('ggplot2').", call. = FALSE)
+  }
+}
+
+# Column names used inside ggplot2::aes().
+utils::globalVariables(c("gain", "k", "k1", "l", "r", "score", "x", "y"))

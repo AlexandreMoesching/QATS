@@ -48,3 +48,4 @@ Viterbi
 \description{
 Generate a sample and estimate paths using QATS and Viterbi
 }
+\keyword{internal}

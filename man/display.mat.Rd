@@ -35,3 +35,4 @@ Plot
 \description{
 Plot of the gain function for path with 3 segments
 }
+\keyword{internal}

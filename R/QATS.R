@@ -186,7 +186,7 @@ QATS.R <- function(par,
       score <- score + one$score
     }
   }
-  list(left = left, state = state, logp = .logp(score))
+  list(left = left, state = state, logp = .logp(score), n_zero = score[1L])
 }
 
 #' Quick Adaptive Ternary Segmentation (C++ backend)

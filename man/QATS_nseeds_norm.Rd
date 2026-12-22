@@ -35,3 +35,4 @@ A matrix containing estimation times and errors for QATS
 \description{
 Generate a sample and estimate paths using QATS and different seeds
 }
+\keyword{internal}

@@ -55,6 +55,7 @@ qats::Options make_options(int d0, int n_seeds, bool rotate) {
 //'
 //' @return A matrix containing estimation times and errors for QATS
 //'
+//' @keywords internal
 //' @export
 // [[Rcpp::export(name = "QATS_nseeds_norm")]]
 arma::mat QATS_nseeds_norm_cpp(int n, int m,
@@ -103,6 +104,7 @@ arma::mat QATS_nseeds_norm_cpp(int n, int m,
 //' @return A list containing estimation times and errors for both QATS and
 //' Viterbi
 //'
+//' @keywords internal
 //' @export
 // [[Rcpp::export(name = "QATS_vs_Viterbi_norm")]]
 List QATS_vs_Viterbi_norm_cpp(int n, int m,
@@ -164,6 +166,7 @@ List QATS_vs_Viterbi_norm_cpp(int n, int m,
 //' @return A list containing estimation times and errors for QATS, Viterbi,
 //' and PMAP
 //'
+//' @keywords internal
 //' @export
 // [[Rcpp::export(name = "compare_norm")]]
 List compare_norm_cpp(int n, int m,

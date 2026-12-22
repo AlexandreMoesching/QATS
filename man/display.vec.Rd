@@ -23,3 +23,4 @@ Plot
 \description{
 Plot of the gain function for path with 2 segments
 }
+\keyword{internal}

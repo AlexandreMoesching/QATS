@@ -7,3 +7,4 @@
 ^\.claude$
 ^QATS\.code-workspace$
 ^README\.html$
+^\.github$
