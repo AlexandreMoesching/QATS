@@ -484,8 +484,10 @@ inline Best<Plain> grid_check(const Model& M, const Window& w, int a, int G,
     for (int g = 1; g <= G; g++) {
       const int k = w.l + static_cast<int>((static_cast<long long>(g) * L) / G);
       const double d = D(k);
-      if (d - dmin > gain) { gain = d - dmin; c1 = kmin; c2 = k; }
-      if (d < dmin) { dmin = d; kmin = k; }
+      // Compared with the tolerance of better(), so that exact ties (common
+      // with discrete emissions) go to the first pair in both engines.
+      if (better(d - dmin, gain)) { gain = d - dmin; c1 = kmin; c2 = k; }
+      if (better(dmin, d)) { dmin = d; kmin = k; }
     }
     if (c1 < 0 || (c1 == w.l && c2 == w.r + 1)) continue;  // none, or constant b
     Best<Plain> c;
@@ -504,16 +506,14 @@ inline Best<Plain> grid_check(const Model& M, const Window& w, int a, int G,
 // The same check for models with zero probabilities. Scores are pairs (number
 // of zero factors, log of the other factors), compared lexicographically: they
 // form a totally ordered group, so the largest increase of D between two grid
-// points is again found with a running minimum. The comparisons are exact.
+// points is again found with a running minimum. The comparisons use better(),
+// as in the plain case.
 inline Best<Zeros> grid_check(const Model& M, const Window& w, int a, int G,
                               Scratch<Zeros>& s) {
   Best<Zeros> best;
   const int L = w.size();
   if (G > L) G = L;
   auto cum = [&](int i, int k) { return k > 0 ? M.emis<Zeros>(i, 0, k - 1) : Zeros::zero(); };
-  auto gt = [](const Score& x, const Score& y) {
-    return x.z < y.z || (x.z == y.z && x.v > y.v);
-  };
   for (int b = 0; b < M.m; b++) {
     if (b == a) continue;
     auto D = [&](int k) {
@@ -527,8 +527,8 @@ inline Best<Zeros> grid_check(const Model& M, const Window& w, int a, int G,
       const int k = w.l + static_cast<int>((static_cast<long long>(g) * L) / G);
       const Score d = D(k);
       const Score inc{d.z - dmin.z, d.v - dmin.v};
-      if (gt(inc, gain)) { gain = inc; c1 = kmin; c2 = k; }
-      if (gt(dmin, d)) { dmin = d; kmin = k; }
+      if (better(inc, gain)) { gain = inc; c1 = kmin; c2 = k; }
+      if (better(dmin, d)) { dmin = d; kmin = k; }
     }
     if (c1 < 0 || (c1 == w.l && c2 == w.r + 1)) continue;  // none, or constant b
     Best<Zeros> c;

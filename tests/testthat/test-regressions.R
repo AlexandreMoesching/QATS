@@ -96,6 +96,27 @@ test_that("QATS.R and QATS.CPP agree on noisy data", {
   }
 })
 
+test_that("the grid check breaks exact ties between rises as C++ does", {
+  # Two discrete emission values make the pair walk take few distinct steps,
+  # so two rises of the grid check tie exactly in window 25:40. Before the
+  # fix, R kept the first rise and C++ a later one. The values are given to
+  # 17 digits so that the tie is exact (found by a random search).
+  y  <- as.integer(strsplit("1121212112112221212211112112212222122211", "")[[1]])
+  le <- matrix(c(-0.93000170755151756, -0.092417512969836899,
+                 -0.50178831132227653, -2.4272916909364839), 2)[, y]
+  par <- list(n = 40L, m = 2L,
+              logPi = c(-2.8974113099632075, -0.056745861747773331),
+              qq = matrix(c(-0.28738926264859266, -0.69380519106715643,
+                            -1.3871733053066762, -0.6924896027458608), 2),
+              g_mseq = le, GG = t(apply(le, 1, cumsum)))
+  for (ck in c(8L, 256L)) {
+    a <- qats(par, check = ck, engine = "cpp")
+    b <- qats(par, check = ck, engine = "R")
+    expect_identical(a$path, b$path)
+    expect_equal(a$logp, b$logp, tolerance = 1e-10)
+  }
+})
+
 # ── Timing loop (review 2.2) ──────────────────────────────────────────────────
 
 test_that("repeated timing runs restart from the initial partition", {

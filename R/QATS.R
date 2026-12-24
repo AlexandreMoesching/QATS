@@ -588,7 +588,6 @@ OSH3_k0 <- function(k0, l, r, x0, par, opts) {
   stay <- function(i, steps) {
     if (par$qq[i, i] == -Inf) c(steps, 0) else c(0, steps * par$qq[i, i])
   }
-  gt <- function(x, y) x[1L] < y[1L] || (x[1L] == y[1L] && x[2L] > y[2L])
   best <- NULL
   for (b in seq_len(par$m)) {
     if (b == a) next
@@ -598,8 +597,8 @@ OSH3_k0 <- function(k0, l, r, x0, par, opts) {
       for (g in seq_len(G)) {
         k <- l + (g * L) %/% G
         d <- D(k)
-        if (gt(d - dmin, gain)) { gain <- d - dmin; c1 <- kmin; c2 <- k }
-        if (gt(dmin, d)) { dmin <- d; kmin <- k }
+        if (.better(d - dmin, gain)) { gain <- d - dmin; c1 <- kmin; c2 <- k }
+        if (.better(dmin, d)) { dmin <- d; kmin <- k }
       }
     } else {
       slope <- par$qq[b, b] - par$qq[a, a]
@@ -608,8 +607,9 @@ OSH3_k0 <- function(k0, l, r, x0, par, opts) {
       for (g in seq_len(G)) {
         k <- l + (g * L) %/% G
         d <- D(k)
-        if (d - dmin > gain) { gain <- d - dmin; c1 <- kmin; c2 <- k }
-        if (d < dmin) { dmin <- d; kmin <- k }
+        # same tolerance as the C++ core, so that ties go to the first pair
+        if (.better(d - dmin, gain)) { gain <- d - dmin; c1 <- kmin; c2 <- k }
+        if (.better(dmin, d)) { dmin <- d; kmin <- k }
       }
     }
     if (c1 < 0L || (c1 == l && c2 == r + 1L)) next
