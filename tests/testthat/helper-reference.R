@@ -63,3 +63,32 @@ is_local_max <- function(v, k, dom) {
   nb <- intersect(c(k - 1, k + 1), dom)
   all(v[nb] <= v[k])
 }
+
+# Brute force over all m^n paths of a small model: the paths (rows of X), their
+# log P(X = x, Y) and log P(X = x), and the log posterior and log prior
+# marginals (m x n), all computed in log space.
+brute_force_paths <- function(par) {
+  n <- par$n; m <- par$m
+  X <- as.matrix(expand.grid(rep(list(seq_len(m)), n)))
+  lprior <- par$logPi[X[, 1]]
+  for (k in seq_len(n)[-1]) lprior <- lprior + par$qq[cbind(X[, k - 1], X[, k])]
+  ljoint <- lprior
+  for (k in seq_len(n)) ljoint <- ljoint + par$g_mseq[cbind(X[, k], k)]
+  lpy <- lse(ljoint)
+  marg <- function(l) outer(seq_len(m), seq_len(n),
+                            Vectorize(function(i, k) lse(l[X[, k] == i])))
+  list(X = X, ljoint = ljoint, lprior = lprior,
+       lpost = marg(ljoint) - lpy, lpmarg = marg(lprior))
+}
+
+# Generalized risk objective of Lember and Koloydenko (2014, eq. 18), to be
+# maximised, for the paths in the rows of X; terms with a zero constant are
+# left out.
+G_objective <- function(bf, C, X = bf$X) {
+  n <- ncol(X); obj <- rep(0, nrow(X))
+  if (C[1] > 0) obj <- obj + C[1] * rowSums(matrix(bf$lpost[cbind(c(X), rep(seq_len(n), each = nrow(X)))], nrow(X)))
+  if (C[2] > 0) obj <- obj + C[2] * bf$ljoint[match(apply(X, 1, paste, collapse = ","), apply(bf$X, 1, paste, collapse = ","))]
+  if (C[3] > 0) obj <- obj + C[3] * rowSums(matrix(bf$lpmarg[cbind(c(X), rep(seq_len(n), each = nrow(X)))], nrow(X)))
+  if (C[4] > 0) obj <- obj + C[4] * bf$lprior[match(apply(X, 1, paste, collapse = ","), apply(bf$X, 1, paste, collapse = ","))]
+  obj
+}

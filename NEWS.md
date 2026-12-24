@@ -79,6 +79,23 @@
   (mean |x - y|^p)^(1/p); `p = 0` and `p = 1` are unchanged.
 * `G_classifier.CPP()` and `G_classifier.R()` used the wrong column in the
   backward pass.
+* `PMAP.CPP()`, and the G-classifier with `C1 > 0`, computed the posterior
+  from emission densities. At an observation far from the mean of every
+  state all densities underflow to 0, and the rest of the path was then
+  wrong: with two outliers in sequences of length 10001, PMAP was wrong at
+  up to 9983 points. Both now start from the log densities. PMAP scales the
+  densities at each time so that the largest is 1, and recomputes the
+  posterior in log space whenever a normaliser is too small to be trusted;
+  the G-classifier computes the posterior marginals in log space. Results on
+  data without such observations are unchanged, and PMAP runs at the same
+  speed. Observations of probability zero under the model now give an
+  error.
+* In the G-classifier, a constant equal to 0 multiplied its term also where
+  the term was -Inf, which gives NaN: for instance, pointwise MAP
+  (`C1 = 1, C2 = 0`) failed for models with zero transition probabilities.
+  A term whose constant is 0 is now left out, as in the definition of
+  Lember and Koloydenko (2014), and the constants are checked
+  (non-negative, not all zero).
 * The final scan of the optimistic search could return a point worse than
   the one it started from; ties are now broken consistently in R and C++,
   with the same relative tolerance.
@@ -92,6 +109,7 @@
   removed. `argH1()`--`argH3()`, `display.vec()`, `display.mat()` and the
   simulation drivers remain exported but are documented as internal.
 * Tests now cover the bug fixes, the C++ and R implementations against each
-  other and against brute force, zero probabilities, and the new interface.
+  other and against brute force (for QATS, PMAP and the G-classifier), zero
+  probabilities, and the new interface.
   GitHub Actions run `R CMD check` on macOS, Windows and Linux, plus builds
   with C++ assertions and with AddressSanitizer.

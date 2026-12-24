@@ -17,3 +17,14 @@ Estimated sequence, its probability and estimation time
 \description{
 PMAP decoder, C++ version
 }
+\details{
+Returns, at each time \eqn{k}, a state maximising the posterior
+probability \eqn{P(X_k = i \mid Y)}. The forward-backward pass starts from
+the log emission densities, scaled at each time so that the largest
+density is 1, which keeps it accurate when the densities themselves
+underflow (an observation far from the mean of every state). Whenever a
+normaliser of this pass is too small for its result to be trusted, the
+posterior is computed again in log space. The observations must have
+positive probability under the model. The reported time is that of the
+forward-backward pass, without the scaling of the densities.
+}

@@ -136,8 +136,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // G_classifier_cpp
-arma::vec G_classifier_cpp(double C1, double C2, double C3, double C4, int n, int m, const arma::vec& Pi, const arma::vec& logPi, const arma::mat& pp, const arma::mat& qq, const arma::mat& f_mseq, const arma::mat& g_mseq);
-RcppExport SEXP _QATS_G_classifier_cpp(SEXP C1SEXP, SEXP C2SEXP, SEXP C3SEXP, SEXP C4SEXP, SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP logPiSEXP, SEXP ppSEXP, SEXP qqSEXP, SEXP f_mseqSEXP, SEXP g_mseqSEXP) {
+arma::vec G_classifier_cpp(double C1, double C2, double C3, double C4, int n, int m, const arma::vec& Pi, const arma::vec& logPi, const arma::mat& pp, const arma::mat& qq, const arma::mat& g_mseq);
+RcppExport SEXP _QATS_G_classifier_cpp(SEXP C1SEXP, SEXP C2SEXP, SEXP C3SEXP, SEXP C4SEXP, SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP logPiSEXP, SEXP ppSEXP, SEXP qqSEXP, SEXP g_mseqSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -151,15 +151,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::vec& >::type logPi(logPiSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type pp(ppSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type qq(qqSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type f_mseq(f_mseqSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type g_mseq(g_mseqSEXP);
-    rcpp_result_gen = Rcpp::wrap(G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, f_mseq, g_mseq));
+    rcpp_result_gen = Rcpp::wrap(G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, g_mseq));
     return rcpp_result_gen;
 END_RCPP
 }
 // PMAP_timer_cpp
-List PMAP_timer_cpp(int n_rep, int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::mat& f_mseq);
-RcppExport SEXP _QATS_PMAP_timer_cpp(SEXP n_repSEXP, SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP f_mseqSEXP) {
+List PMAP_timer_cpp(int n_rep, int n, int m, const arma::vec& Pi, const arma::vec& logPi, const arma::mat& pp, const arma::mat& qq, const arma::mat& g_mseq);
+RcppExport SEXP _QATS_PMAP_timer_cpp(SEXP n_repSEXP, SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP logPiSEXP, SEXP ppSEXP, SEXP qqSEXP, SEXP g_mseqSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -167,30 +166,12 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type n(nSEXP);
     Rcpp::traits::input_parameter< int >::type m(mSEXP);
     Rcpp::traits::input_parameter< const arma::vec& >::type Pi(PiSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type logPi(logPiSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type pp(ppSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type f_mseq(f_mseqSEXP);
-    rcpp_result_gen = Rcpp::wrap(PMAP_timer_cpp(n_rep, n, m, Pi, pp, f_mseq));
+    Rcpp::traits::input_parameter< const arma::mat& >::type qq(qqSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type g_mseq(g_mseqSEXP);
+    rcpp_result_gen = Rcpp::wrap(PMAP_timer_cpp(n_rep, n, m, Pi, logPi, pp, qq, g_mseq));
     return rcpp_result_gen;
-END_RCPP
-}
-// PMAP_cpp
-void PMAP_cpp(arma::ivec& xx, arma::mat& alpha_hat, arma::mat& alpha_bar, arma::mat& beta_hat, arma::mat& beta_bar, arma::vec& cc_inv, int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::mat& f_mseq);
-RcppExport SEXP _QATS_PMAP_cpp(SEXP xxSEXP, SEXP alpha_hatSEXP, SEXP alpha_barSEXP, SEXP beta_hatSEXP, SEXP beta_barSEXP, SEXP cc_invSEXP, SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP f_mseqSEXP) {
-BEGIN_RCPP
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::ivec& >::type xx(xxSEXP);
-    Rcpp::traits::input_parameter< arma::mat& >::type alpha_hat(alpha_hatSEXP);
-    Rcpp::traits::input_parameter< arma::mat& >::type alpha_bar(alpha_barSEXP);
-    Rcpp::traits::input_parameter< arma::mat& >::type beta_hat(beta_hatSEXP);
-    Rcpp::traits::input_parameter< arma::mat& >::type beta_bar(beta_barSEXP);
-    Rcpp::traits::input_parameter< arma::vec& >::type cc_inv(cc_invSEXP);
-    Rcpp::traits::input_parameter< int >::type n(nSEXP);
-    Rcpp::traits::input_parameter< int >::type m(mSEXP);
-    Rcpp::traits::input_parameter< const arma::vec& >::type Pi(PiSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type pp(ppSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type f_mseq(f_mseqSEXP);
-    PMAP_cpp(xx, alpha_hat, alpha_bar, beta_hat, beta_bar, cc_inv, n, m, Pi, pp, f_mseq);
-    return R_NilValue;
 END_RCPP
 }
 // K_segmentation_cpp
@@ -297,9 +278,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_QATS_H3_mat_cpp", (DL_FUNC) &_QATS_H3_mat_cpp, 8},
     {"_QATS_Viterbi_timer_cpp", (DL_FUNC) &_QATS_Viterbi_timer_cpp, 6},
     {"_QATS_Viterbi_cpp", (DL_FUNC) &_QATS_Viterbi_cpp, 8},
-    {"_QATS_G_classifier_cpp", (DL_FUNC) &_QATS_G_classifier_cpp, 12},
-    {"_QATS_PMAP_timer_cpp", (DL_FUNC) &_QATS_PMAP_timer_cpp, 6},
-    {"_QATS_PMAP_cpp", (DL_FUNC) &_QATS_PMAP_cpp, 11},
+    {"_QATS_G_classifier_cpp", (DL_FUNC) &_QATS_G_classifier_cpp, 11},
+    {"_QATS_PMAP_timer_cpp", (DL_FUNC) &_QATS_PMAP_timer_cpp, 8},
     {"_QATS_K_segmentation_cpp", (DL_FUNC) &_QATS_K_segmentation_cpp, 6},
     {"_QATS_sample_norm_HMM_export_cpp", (DL_FUNC) &_QATS_sample_norm_HMM_export_cpp, 6},
     {"_QATS_QATS_nseeds_norm_cpp", (DL_FUNC) &_QATS_QATS_nseeds_norm_cpp, 11},

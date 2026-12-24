@@ -101,6 +101,11 @@ Viterbi_cpp <- function(xx, zeta, rho, n, m, logPi, qq, g_mseq) {
 
 #' G-classifier
 #'
+#' Maximises C1 sum_k log P(X_k = x_k | Y) + C2 log P(X = x, Y)
+#' + C3 sum_k log P(X_k = x_k) + C4 log P(X = x) by dynamic programming
+#' (Lember and Koloydenko, 2014, eq. 18 and recursion 23). A term whose
+#' constant is 0 is left out.
+#'
 #' @param C1 Constant 1
 #' @param C2 Constant 2
 #' @param C3 Constant 3
@@ -111,42 +116,31 @@ Viterbi_cpp <- function(xx, zeta, rho, n, m, logPi, qq, g_mseq) {
 #' @param logPi Initial log-distribution
 #' @param pp Transition matrix
 #' @param qq Log-transition matrix
-#' @param f_mseq Densities of the emission distributions
 #' @param g_mseq Log-densities of the emission distributions
 #'
 #' @return Estimated sequence
 #' @keywords internal
-G_classifier_cpp <- function(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, f_mseq, g_mseq) {
-    .Call(`_QATS_G_classifier_cpp`, C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, f_mseq, g_mseq)
+G_classifier_cpp <- function(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, g_mseq) {
+    .Call(`_QATS_G_classifier_cpp`, C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, g_mseq)
 }
 
 #' PMAP-classifier, timing in C++
+#'
+#' The scaled emission densities are computed before the timer starts.
 #'
 #' @param n_rep Number of repetitions (for timing)
 #' @param n Length of the observation sequence
 #' @param m Cardinality of the state space
 #' @param Pi Initial distribution
+#' @param logPi Initial log-distribution
 #' @param pp Transition matrix
-#' @param f_mseq Densities of the emission distributions
+#' @param qq Log-transition matrix
+#' @param g_mseq Log-densities of the emission distributions
 #'
 #' @return Estimated sequence
 #' @keywords internal
-PMAP_timer_cpp <- function(n_rep, n, m, Pi, pp, f_mseq) {
-    .Call(`_QATS_PMAP_timer_cpp`, n_rep, n, m, Pi, pp, f_mseq)
-}
-
-#' PMAP-classifier
-#'
-#' @param n Length of the observation sequence
-#' @param m Cardinality of the state space
-#' @param Pi Initial distribution
-#' @param pp Transition matrix
-#' @param f_mseq Densities of the emission distributions
-#'
-#' @return Estimated sequence
-#' @keywords internal
-PMAP_cpp <- function(xx, alpha_hat, alpha_bar, beta_hat, beta_bar, cc_inv, n, m, Pi, pp, f_mseq) {
-    invisible(.Call(`_QATS_PMAP_cpp`, xx, alpha_hat, alpha_bar, beta_hat, beta_bar, cc_inv, n, m, Pi, pp, f_mseq))
+PMAP_timer_cpp <- function(n_rep, n, m, Pi, logPi, pp, qq, g_mseq) {
+    .Call(`_QATS_PMAP_timer_cpp`, n_rep, n, m, Pi, logPi, pp, qq, g_mseq)
 }
 
 #' K-segmentation

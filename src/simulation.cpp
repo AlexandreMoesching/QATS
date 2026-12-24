@@ -179,9 +179,7 @@ List compare_norm_cpp(int n, int m,
   arma::ivec xx(n);
   arma::imat zeta(m, n);
   arma::mat  rho(m, n);
-  arma::mat  alpha_hat(m, n), alpha_bar(m, n);
-  arma::mat   beta_hat(m, n),  beta_bar(m, n, arma::fill::ones);
-  arma::vec  cc_inv(n);
+  arma::mat  alpha_hat(m, n), beta_hat(m, n);
   auto start = high_resolution_clock::now();
   auto stop  = high_resolution_clock::now();
   duration<double> time = stop - start;
@@ -203,13 +201,12 @@ List compare_norm_cpp(int n, int m,
                       lp_norm_cpp(smp.xx, xx, n, 1),
                       lp_norm_cpp(smp.xx, xx, n, 2)};
 
-    // PMAP — reset beta_bar to ones before each call
-    beta_bar.ones();
+    // PMAP (densities scaled per observation before the timer starts)
+    const arma::mat f_scaled = scaled_densities(smp.g_mseq);
     start = high_resolution_clock::now();
     for (int i = 0; i < n_rep; i++) {
-      beta_bar.col(n-1).ones();   // backward initialisation
-      PMAP_cpp(xx, alpha_hat, alpha_bar, beta_hat, beta_bar, cc_inv,
-               n, m, smp.Pi, smp.pp, smp.f_mseq);
+      PMAP_cpp(xx, alpha_hat, beta_hat, n, m,
+               smp.Pi, smp.logPi, smp.pp, smp.qq, f_scaled, smp.g_mseq);
     }
     stop = high_resolution_clock::now();
     time = stop - start;
