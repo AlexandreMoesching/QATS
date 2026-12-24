@@ -4,7 +4,20 @@
 \alias{QATS_nseeds_norm}
 \title{Generate a sample and estimate paths using QATS and different seeds}
 \usage{
-QATS_nseeds_norm(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
+QATS_nseeds_norm(
+  n,
+  m,
+  Pi,
+  pp,
+  mu,
+  sigma,
+  d0,
+  n_seeds,
+  rotate,
+  n_rep,
+  n_sim,
+  check = 256L
+)
 }
 \arguments{
 \item{n}{Length of the sequence}
@@ -28,6 +41,9 @@ QATS_nseeds_norm(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
 \item{n_rep}{Number of repetitions (for timing)}
 
 \item{n_sim}{Number of simulations}
+
+\item{check}{Grid size of the check before accepting a window as constant
+(default 256; 0 gives the algorithm of the article)}
 }
 \value{
 A matrix containing estimation times and errors for QATS

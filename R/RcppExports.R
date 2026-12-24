@@ -17,9 +17,9 @@
 #'   initial partition
 #' @param expand Whether to return the decoded path (and time its expansion)
 #' @param pairwise Search the 2-segment split separately for each ordered
-#'   pair of states
+#'   pair of states (experimental)
 #' @param check Grid size of the check before accepting a window as constant
-#'   (0: no check; ignored for models with zero probabilities)
+#'   (0: no check, the algorithm of the article)
 #'
 #' @return A list with the left end points \code{left} and states
 #'   \code{state} (1-based) of the final partition, the log-probability
@@ -29,7 +29,7 @@
 #'   \code{time}, the number of windows examined \code{n_windows}, and, if
 #'   requested, the path \code{xx}.
 #' @keywords internal
-qats_decode_cpp <- function(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise = FALSE, check = 0L) {
+qats_decode_cpp <- function(logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise = FALSE, check = 256L) {
     .Call(`_QATS_qats_decode_cpp`, logPi, qq, GG, ZZ, init_left, d0, n_seeds, rotate, n_rep, expand, pairwise, check)
 }
 
@@ -176,13 +176,15 @@ sample_norm_HMM_export_cpp <- function(n, m, Pi, pp, mu, sigma) {
 #' @param rotate Indicates whether or not the gain functions have to be rotated
 #' @param n_rep Number of repetitions (for timing)
 #' @param n_sim Number of simulations
+#' @param check Grid size of the check before accepting a window as constant
+#'   (default 256; 0 gives the algorithm of the article)
 #'
 #' @return A matrix containing estimation times and errors for QATS
 #'
 #' @keywords internal
 #' @export
-QATS_nseeds_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
-    .Call(`_QATS_QATS_nseeds_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
+QATS_nseeds_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check = 256L) {
+    .Call(`_QATS_QATS_nseeds_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check)
 }
 
 #' Generate a sample and estimate paths using QATS and Viterbi
@@ -198,14 +200,16 @@ QATS_nseeds_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep
 #' @param rotate Indicates whether or not the gain functions have to be rotated
 #' @param n_rep Number of repetitions (for timing)
 #' @param n_sim Number of simulations
+#' @param check Grid size of the check before accepting a window as constant
+#'   (default 256; 0 gives the algorithm of the article)
 #'
 #' @return A list containing estimation times and errors for both QATS and
 #' Viterbi
 #'
 #' @keywords internal
 #' @export
-QATS_vs_Viterbi_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
-    .Call(`_QATS_QATS_vs_Viterbi_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
+QATS_vs_Viterbi_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check = 256L) {
+    .Call(`_QATS_QATS_vs_Viterbi_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check)
 }
 
 #' Generate a sample and estimate paths using QATS, PMAP and Viterbi
@@ -221,13 +225,15 @@ QATS_vs_Viterbi_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n
 #' @param rotate Indicates whether or not the gain functions have to be rotated
 #' @param n_rep Number of repetitions (for timing)
 #' @param n_sim Number of simulations
+#' @param check Grid size of the check before accepting a window as constant
+#'   (default 256; 0 gives the algorithm of the article)
 #'
 #' @return A list containing estimation times and errors for QATS, Viterbi,
 #' and PMAP
 #'
 #' @keywords internal
 #' @export
-compare_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim) {
-    .Call(`_QATS_compare_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim)
+compare_norm <- function(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check = 256L) {
+    .Call(`_QATS_compare_norm_cpp`, n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check)
 }
 

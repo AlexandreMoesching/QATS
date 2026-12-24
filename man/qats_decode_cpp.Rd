@@ -16,7 +16,7 @@ qats_decode_cpp(
   n_rep,
   expand,
   pairwise = FALSE,
-  check = 0L
+  check = 256L
 )
 }
 \arguments{
@@ -44,10 +44,10 @@ initial partition}
 \item{expand}{Whether to return the decoded path (and time its expansion)}
 
 \item{pairwise}{Search the 2-segment split separately for each ordered
-pair of states}
+pair of states (experimental)}
 
 \item{check}{Grid size of the check before accepting a window as constant
-(0: no check; ignored for models with zero probabilities)}
+(0: no check, the algorithm of the article)}
 }
 \value{
 A list with the left end points \code{left} and states

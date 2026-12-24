@@ -13,7 +13,7 @@ qats(
   path = TRUE,
   engine = c("cpp", "R"),
   pairwise = FALSE,
-  check = 0L
+  check = 256L
 )
 }
 \arguments{
@@ -44,7 +44,8 @@ sequence. The segments alone take \eqn{O(s)} memory.}
 \item{engine}{\code{"cpp"} (default) or \code{"R"}, a slow reference implementation
 of the same algorithm, meant for testing.}
 
-\item{pairwise}{Logical; if \code{TRUE}, the search for two segments runs one
+\item{pairwise}{Logical, experimental: its behaviour may change in a
+later version. If \code{TRUE}, the search for two segments runs one
 optimistic search per ordered pair of states instead of one search of
 the maximum over the pairs. Same order of cost; for a fixed pair the
 searched function has fewer local maxima. Default \code{FALSE} (the
@@ -57,8 +58,8 @@ this finds short segments that the optimistic search misses (in data
 without noise, any segment longer than about \eqn{2/G} of the window;
 with noise, such a segment can still be missed). A value at least the
 length of the sequence checks every point, at a cost of \eqn{O(m L + m^3)}
-per window of length \eqn{L}. Default 0 (no check, the algorithm of the
-paper).}
+per window of length \eqn{L}. Default 256, which costs about 13\\% more
+time in the median setting of the README's study; \code{check = 0} gives the algorithm of the article.}
 }
 \value{
 An object of class \code{"qats"}, a list with

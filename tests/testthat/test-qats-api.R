@@ -126,10 +126,22 @@ test_that("the grid check recovers segments that the search misses", {
       Viterbi.CPP(par)$logp - do.call(qats, c(list(par), opt))$logp
     }, numeric(1))
   }
-  base  <- short(list())
-  check <- short(list(check = 64L))
-  expect_true(all(check >= -1e-6))
-  expect_lt(sum(check), sum(base) / 4)
+  article <- short(list(check = 0L))
+  for (opt in list(list(check = 64L), list())) {   # list(): the default, 256
+    s <- short(opt)
+    expect_true(all(s >= -1e-6))
+    expect_lt(sum(s), sum(article) / 4)
+  }
+})
+
+test_that("the default check is 256 in every interface", {
+  par <- sim_model(n = 5001, m = 3, sigma = 0.3, K = 20, seed = 77)
+  fit <- qats(par)
+  expect_identical(fit$segments, qats(par, check = 256L)$segments)
+  expect_identical(as.integer(fit), as.integer(QATS.CPP(par)$xx))
+  expect_identical(as.integer(fit), as.integer(QATS.R(par)$xx))
+  expect_identical(as.integer(fit), as.integer(qats(par, engine = "R")))
+  expect_equal(formals(qats)$check, 256L)
 })
 
 test_that("check and pairwise are validated", {

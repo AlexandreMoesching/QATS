@@ -46,9 +46,9 @@ qats::Model make_model(const NumericVector& logPi, const NumericMatrix& qq,
 //'   initial partition
 //' @param expand Whether to return the decoded path (and time its expansion)
 //' @param pairwise Search the 2-segment split separately for each ordered
-//'   pair of states
+//'   pair of states (experimental)
 //' @param check Grid size of the check before accepting a window as constant
-//'   (0: no check; ignored for models with zero probabilities)
+//'   (0: no check, the algorithm of the article)
 //'
 //' @return A list with the left end points \code{left} and states
 //'   \code{state} (1-based) of the final partition, the log-probability
@@ -63,7 +63,7 @@ List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq,
                      const NumericMatrix& GG, Nullable<IntegerMatrix> ZZ,
                      const IntegerVector& init_left, int d0, int n_seeds,
                      bool rotate, int n_rep, bool expand,
-                     bool pairwise = false, int check = 0) {
+                     bool pairwise = false, int check = 256) {
   IntegerMatrix ZZ_keep;
   const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
   if (init_left.size() < 1 || init_left[0] != 1)

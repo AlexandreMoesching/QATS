@@ -207,8 +207,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // QATS_nseeds_norm_cpp
-arma::mat QATS_nseeds_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, arma::ivec n_seeds, bool rotate, int n_rep, int n_sim);
-RcppExport SEXP _QATS_QATS_nseeds_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP) {
+arma::mat QATS_nseeds_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, arma::ivec n_seeds, bool rotate, int n_rep, int n_sim, int check);
+RcppExport SEXP _QATS_QATS_nseeds_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP, SEXP checkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -223,13 +223,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type rotate(rotateSEXP);
     Rcpp::traits::input_parameter< int >::type n_rep(n_repSEXP);
     Rcpp::traits::input_parameter< int >::type n_sim(n_simSEXP);
-    rcpp_result_gen = Rcpp::wrap(QATS_nseeds_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim));
+    Rcpp::traits::input_parameter< int >::type check(checkSEXP);
+    rcpp_result_gen = Rcpp::wrap(QATS_nseeds_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check));
     return rcpp_result_gen;
 END_RCPP
 }
 // QATS_vs_Viterbi_norm_cpp
-List QATS_vs_Viterbi_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, int n_seeds, bool rotate, int n_rep, int n_sim);
-RcppExport SEXP _QATS_QATS_vs_Viterbi_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP) {
+List QATS_vs_Viterbi_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, int n_seeds, bool rotate, int n_rep, int n_sim, int check);
+RcppExport SEXP _QATS_QATS_vs_Viterbi_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP, SEXP checkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -244,13 +245,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type rotate(rotateSEXP);
     Rcpp::traits::input_parameter< int >::type n_rep(n_repSEXP);
     Rcpp::traits::input_parameter< int >::type n_sim(n_simSEXP);
-    rcpp_result_gen = Rcpp::wrap(QATS_vs_Viterbi_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim));
+    Rcpp::traits::input_parameter< int >::type check(checkSEXP);
+    rcpp_result_gen = Rcpp::wrap(QATS_vs_Viterbi_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check));
     return rcpp_result_gen;
 END_RCPP
 }
 // compare_norm_cpp
-List compare_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, int n_seeds, bool rotate, int n_rep, int n_sim);
-RcppExport SEXP _QATS_compare_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP) {
+List compare_norm_cpp(int n, int m, const arma::vec& Pi, const arma::mat& pp, const arma::vec& mu, const arma::vec& sigma, int d0, int n_seeds, bool rotate, int n_rep, int n_sim, int check);
+RcppExport SEXP _QATS_compare_norm_cpp(SEXP nSEXP, SEXP mSEXP, SEXP PiSEXP, SEXP ppSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP d0SEXP, SEXP n_seedsSEXP, SEXP rotateSEXP, SEXP n_repSEXP, SEXP n_simSEXP, SEXP checkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -265,7 +267,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type rotate(rotateSEXP);
     Rcpp::traits::input_parameter< int >::type n_rep(n_repSEXP);
     Rcpp::traits::input_parameter< int >::type n_sim(n_simSEXP);
-    rcpp_result_gen = Rcpp::wrap(compare_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim));
+    Rcpp::traits::input_parameter< int >::type check(checkSEXP);
+    rcpp_result_gen = Rcpp::wrap(compare_norm_cpp(n, m, Pi, pp, mu, sigma, d0, n_seeds, rotate, n_rep, n_sim, check));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -282,9 +285,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_QATS_PMAP_timer_cpp", (DL_FUNC) &_QATS_PMAP_timer_cpp, 8},
     {"_QATS_K_segmentation_cpp", (DL_FUNC) &_QATS_K_segmentation_cpp, 6},
     {"_QATS_sample_norm_HMM_export_cpp", (DL_FUNC) &_QATS_sample_norm_HMM_export_cpp, 6},
-    {"_QATS_QATS_nseeds_norm_cpp", (DL_FUNC) &_QATS_QATS_nseeds_norm_cpp, 11},
-    {"_QATS_QATS_vs_Viterbi_norm_cpp", (DL_FUNC) &_QATS_QATS_vs_Viterbi_norm_cpp, 11},
-    {"_QATS_compare_norm_cpp", (DL_FUNC) &_QATS_compare_norm_cpp, 11},
+    {"_QATS_QATS_nseeds_norm_cpp", (DL_FUNC) &_QATS_QATS_nseeds_norm_cpp, 12},
+    {"_QATS_QATS_vs_Viterbi_norm_cpp", (DL_FUNC) &_QATS_QATS_vs_Viterbi_norm_cpp, 12},
+    {"_QATS_compare_norm_cpp", (DL_FUNC) &_QATS_compare_norm_cpp, 12},
     {NULL, NULL, 0}
 };
 

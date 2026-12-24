@@ -37,7 +37,8 @@
 #'   sequence. The segments alone take \eqn{O(s)} memory.
 #' @param engine `"cpp"` (default) or `"R"`, a slow reference implementation
 #'   of the same algorithm, meant for testing.
-#' @param pairwise Logical; if `TRUE`, the search for two segments runs one
+#' @param pairwise Logical, experimental: its behaviour may change in a
+#'   later version. If `TRUE`, the search for two segments runs one
 #'   optimistic search per ordered pair of states instead of one search of
 #'   the maximum over the pairs. Same order of cost; for a fixed pair the
 #'   searched function has fewer local maxima. Default `FALSE` (the
@@ -49,8 +50,8 @@
 #'   without noise, any segment longer than about \eqn{2/G} of the window;
 #'   with noise, such a segment can still be missed). A value at least the
 #'   length of the sequence checks every point, at a cost of \eqn{O(m L + m^3)}
-#'   per window of length \eqn{L}. Default 0 (no check, the algorithm of the
-#'   paper).
+#'   per window of length \eqn{L}. Default 256, which costs about 13\% more
+#'   time in the median setting of the README's study; `check = 0` gives the algorithm of the article.
 #'
 #' @return An object of class `"qats"`, a list with
 #'   \describe{
@@ -86,7 +87,7 @@
 #' @export
 qats <- function(par, d0 = 3L, n.seeds = 3L, rotate = FALSE, init = NULL,
                  path = TRUE, engine = c("cpp", "R"), pairwise = FALSE,
-                 check = 0L) {
+                 check = 256L) {
   engine <- match.arg(engine)
   call   <- match.call()
   par    <- .prepare_model(.complete_par(par))

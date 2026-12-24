@@ -10,6 +10,9 @@
 #   * "timing": fewer replications, run one at a time on an otherwise idle
 #     machine, each timed over n_rep repetitions (timing_reps(n)).
 #
+# QATS runs with the package default check = 256 (set check = 0 in
+# run_well_specified() for the algorithm of the article).
+#
 # Usage:
 #   cd exec/simulations
 #   Rscript run_well_specified.R accuracy [cores]
@@ -25,7 +28,8 @@ run_well_specified <- function(mode    = c("accuracy", "timing"),
                                n_sim   = if (mode == "accuracy") 1e3 else 100,
                                d0      = 3,
                                n_seeds = 3,
-                               rotate  = FALSE) {
+                               rotate  = FALSE,
+                               check   = 256) {
   mode <- match.arg(mode)
   design <- build_grid(
     m_vals     = c(2, 3, 5),
@@ -67,13 +71,13 @@ run_well_specified <- function(mode    = c("accuracy", "timing"),
 
         res <- compare_norm(
           n, m, Pi, pp, 1:m, rep(sigma, m),
-          d0, n_seeds, rotate, n_rep, n_sim = 1L
+          d0, n_seeds, rotate, n_rep, n_sim = 1L, check = check
         )
 
         p()
 
         tibble(
-          n = n, m = m, K = K, sigma = sigma, rep = rep,
+          n = n, m = m, K = K, sigma = sigma, rep = rep, check = check,
           time_Viterbi = res$res_Vit[1, 1],
           l0_Viterbi   = res$res_Vit[1, 2],
           l1_Viterbi   = res$res_Vit[1, 3],

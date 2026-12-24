@@ -162,9 +162,9 @@ struct Options {
   int v0 = 20;         // maximal number of rounds of the alternating search
   bool pairwise = false; // search the 2-segment split separately for each
                          //   ordered pair of states (one search per pair)
-  int check = 0;       // before accepting a window as constant, look for a
+  int check = 256;     // before accepting a window as constant, look for a
                        //   segment of another state on a grid of `check`
-                       //   points (0: no check)
+                       //   points (0: no check, the algorithm of the article)
 };
 
 // Buffers of length m used by the score maps

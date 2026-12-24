@@ -29,11 +29,13 @@ double time_qats(const par0& smp, int n, int m, const qats::Options& options,
   return duration<double>(stop - start).count() / n_rep;
 }
 
-qats::Options make_options(int d0, int n_seeds, bool rotate) {
+qats::Options make_options(int d0, int n_seeds, bool rotate, int check) {
+  if (check < 0) Rcpp::stop("check must be non-negative.");
   qats::Options o;
   o.d0 = d0;
   o.n_seeds = n_seeds;
   o.rotate = rotate;
+  o.check = check;
   return o;
 }
 
@@ -52,6 +54,8 @@ qats::Options make_options(int d0, int n_seeds, bool rotate) {
 //' @param rotate Indicates whether or not the gain functions have to be rotated
 //' @param n_rep Number of repetitions (for timing)
 //' @param n_sim Number of simulations
+//' @param check Grid size of the check before accepting a window as constant
+//'   (default 256; 0 gives the algorithm of the article)
 //'
 //' @return A matrix containing estimation times and errors for QATS
 //'
@@ -62,7 +66,7 @@ arma::mat QATS_nseeds_norm_cpp(int n, int m,
                                const arma::vec& Pi, const arma::mat& pp,
                                const arma::vec& mu, const arma::vec& sigma,
                                int d0, arma::ivec n_seeds, bool rotate, int n_rep,
-                               int n_sim) {
+                               int n_sim, int check = 256) {
   par0 smp;
   arma::ivec xx(n);
 
@@ -73,7 +77,7 @@ arma::mat QATS_nseeds_norm_cpp(int n, int m,
     smp = sample_norm_HMM_cpp(n, m, Pi, pp, mu, sigma);
 
     for (int s = 0; s < num_n_seeds; s++) {
-      const qats::Options options = make_options(d0, n_seeds[s], rotate);
+      const qats::Options options = make_options(d0, n_seeds[s], rotate, check);
       const double time = time_qats(smp, n, m, options, n_rep, xx);
 
       res.row(j).subvec(s*4, s*4 + 3) = {
@@ -100,6 +104,8 @@ arma::mat QATS_nseeds_norm_cpp(int n, int m,
 //' @param rotate Indicates whether or not the gain functions have to be rotated
 //' @param n_rep Number of repetitions (for timing)
 //' @param n_sim Number of simulations
+//' @param check Grid size of the check before accepting a window as constant
+//'   (default 256; 0 gives the algorithm of the article)
 //'
 //' @return A list containing estimation times and errors for both QATS and
 //' Viterbi
@@ -111,8 +117,8 @@ List QATS_vs_Viterbi_norm_cpp(int n, int m,
                               const arma::vec& Pi, const arma::mat& pp,
                               const arma::vec& mu, const arma::vec& sigma,
                               int d0, int n_seeds, bool rotate, int n_rep,
-                              int n_sim) {
-  const qats::Options options = make_options(d0, n_seeds, rotate);
+                              int n_sim, int check = 256) {
+  const qats::Options options = make_options(d0, n_seeds, rotate, check);
   par0 smp;
   arma::ivec xx(n);
   arma::imat zeta(m, n);
@@ -162,6 +168,8 @@ List QATS_vs_Viterbi_norm_cpp(int n, int m,
 //' @param rotate Indicates whether or not the gain functions have to be rotated
 //' @param n_rep Number of repetitions (for timing)
 //' @param n_sim Number of simulations
+//' @param check Grid size of the check before accepting a window as constant
+//'   (default 256; 0 gives the algorithm of the article)
 //'
 //' @return A list containing estimation times and errors for QATS, Viterbi,
 //' and PMAP
@@ -173,8 +181,8 @@ List compare_norm_cpp(int n, int m,
                       const arma::vec& Pi, const arma::mat& pp,
                       const arma::vec& mu, const arma::vec& sigma,
                       int d0, int n_seeds, bool rotate, int n_rep,
-                      int n_sim) {
-  const qats::Options options = make_options(d0, n_seeds, rotate);
+                      int n_sim, int check = 256) {
+  const qats::Options options = make_options(d0, n_seeds, rotate, check);
   par0 smp;
   arma::ivec xx(n);
   arma::imat zeta(m, n);

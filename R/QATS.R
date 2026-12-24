@@ -36,7 +36,7 @@
   }
 
   if (is.null(opts$check)) {
-    opts$check <- 0L
+    opts$check <- 256L
   } else {
     stopifnot(is.numeric(opts$check), length(opts$check) == 1L,
               opts$check >= 0, opts$check == round(opts$check))
@@ -107,10 +107,11 @@
 #'     \item{d0}{(integer ≥ 1) minimum window width (default 3)}
 #'     \item{SS}{(integer matrix, n_segments × 2) optional initial partition; each row \[l, r\]}
 #'     \item{rotate}{(logical) apply linear rotation adjustment (default FALSE)}
-#'     \item{pairwise}{(logical) one 2-segment search per pair of states
-#'       (default FALSE); see [qats()]}
+#'     \item{pairwise}{(logical, experimental) one 2-segment search per pair
+#'       of states (default FALSE); see [qats()]}
 #'     \item{check}{(integer ≥ 0) grid size of the check before accepting a
-#'       window as constant (default 0: no check); see [qats()]}
+#'       window as constant (default 256; 0 gives the algorithm of the
+#'       article); see [qats()]}
 #'   }
 #' @return A list with
 #'   \describe{

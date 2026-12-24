@@ -26,10 +26,11 @@ QATS.display(xx.0, xx.Vit, par, opts = list())
 \item{d0}{(integer ≥ 1) minimum window width (default 3)}
 \item{SS}{(integer matrix, n_segments × 2) optional initial partition; each row [l, r]}
 \item{rotate}{(logical) apply linear rotation adjustment (default FALSE)}
-\item{pairwise}{(logical) one 2-segment search per pair of states
-(default FALSE); see \code{\link[=qats]{qats()}}}
+\item{pairwise}{(logical, experimental) one 2-segment search per pair
+of states (default FALSE); see \code{\link[=qats]{qats()}}}
 \item{check}{(integer ≥ 0) grid size of the check before accepting a
-window as constant (default 0: no check); see \code{\link[=qats]{qats()}}}
+window as constant (default 256; 0 gives the algorithm of the
+article); see \code{\link[=qats]{qats()}}}
 }}
 }
 \value{

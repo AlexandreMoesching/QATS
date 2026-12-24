@@ -12,23 +12,27 @@
   emission distributions other than those of `set.par()`.
 * `citation("QATS")` gives the JCGS reference.
 
-## Two optional improvements of the method
+## A grid check, on by default, and an optional pairwise search
 
-* `check = G` (in `qats()` and `QATS.CPP()`): before a window is accepted as
-  constant, look for a segment of another state on a grid of G points, using
-  the largest increase of the cumulative log-likelihood ratio (O(m G + m^3)
-  per window). It recovers short segments that the optimistic search misses: in
-  simulations with n = 1e5 (18 settings), `check = 64` reduced the
-  log-likelihood shortfall to Viterbi by a median factor of 11 (2.5 to 190;
-  unchanged in one setting where it was already small), for up to 17% more
-  windows. The check also runs for models with zero probabilities, with
-  scores that count zero factors (compared lexicographically); a value at
-  least the length of the sequence checks every point.
+* `check = G` (in `qats()`, `QATS.CPP()` and the simulation drivers):
+  before a window is accepted as constant, look for a segment of another
+  state on a grid of G points, using the largest increase of the cumulative
+  log-likelihood ratio (O(m G + m^3) per window). It recovers short segments
+  that the optimistic search misses, even in nearly noiseless data. The
+  default is `check = 256`: on the 228 settings of the README's simulation
+  design (1000 data sets each), it never increased the log-likelihood
+  shortfall to Viterbi and reduced it by a median factor of 88 per setting,
+  for 13% more run time in the median setting (36% at most). With the
+  check, QATS misclassifies 0.0017 percentage points more than Viterbi in
+  the median setting (0.11 without it). `check = 0` gives the algorithm of
+  the article. The check also runs for models with
+  zero probabilities, with scores that count zero factors (compared
+  lexicographically); a value at least the length of the sequence checks
+  every point.
 * `pairwise = TRUE`: the search for two segments runs one optimistic search
   per ordered pair of states, whose searched function has fewer local
-  maxima. Same order of cost.
-* Both are off by default, so that the default is the algorithm of the
-  paper.
+  maxima. Same order of cost. Experimental and off by default: its
+  behaviour may change in a later version.
 
 ## Faster C++ core
 
@@ -52,9 +56,9 @@
 
 * `exec/simulations/run_well_specified.R` measures accuracy (1000
   replications, in parallel) and run time (100 replications, one at a time)
-  in separate runs; the README's scaling study was rerun this way. QATS is
-  80-150 times faster than Viterbi at n = 1e6 with one expected change
-  point, and slower than Viterbi when changes are more frequent than about
+  in separate runs; the README's scaling study was rerun this way, with the
+  default `check = 256`. QATS is 73-138 times faster than Viterbi at
+  n = 1e6 with one expected change point (25-41 times with ten), and slower than Viterbi when changes are more frequent than about
   one in five hundred observations. The speed-ups shown by the 1.4 README
   (above 1000 in the sparsest settings) were about ten times too large: that
   run recorded Viterbi about 20 times slower than it runs alone.
