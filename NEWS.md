@@ -55,7 +55,7 @@
   in separate runs; the README's scaling study was rerun this way. QATS is
   80-150 times faster than Viterbi at n = 1e6 with one expected change
   point, and slower than Viterbi when changes are more frequent than about
-  one in a thousand observations. The speed-ups shown by the 1.4 README
+  one in five hundred observations. The speed-ups shown by the 1.4 README
   (above 1000 in the sparsest settings) were about ten times too large: that
   run recorded Viterbi about 20 times slower than it runs alone.
 

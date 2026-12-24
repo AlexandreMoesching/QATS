@@ -23,11 +23,11 @@ knitr::opts_chunk$set(
 
 **QATS** (Quick Adaptive Ternary Segmentation) is an R package for decoding hidden Markov models (HMMs) in polylogarithmic time in the sequence length and quadratic time in the number of states.
 
-Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. Once the cumulative sums of the log emission densities are available, QATS decodes a sequence with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining a divide-and-conquer strategy with an adaptive ternary segmentation step. On long sequences with few change points this makes it much faster than Viterbi (at $n = 10^6$, 80 to 150 times with a single change point and 30 to 45 times with ten), with nearly the same decoded paths. When the hidden state changes often, roughly more than once per thousand observations, Viterbi is faster (see the [scaling study](#scaling-study)).
+Classical decoders like the Viterbi algorithm run in $O(nm^2)$ time, which becomes a bottleneck for long sequences. Once the cumulative sums of the log emission densities are available, QATS decodes a sequence with $s$ segments in about $O(s\, m^2 \log n)$ operations, by combining a divide-and-conquer strategy with an adaptive ternary segmentation step. On long sequences with few change points this makes it much faster than Viterbi (at $n = 10^6$, 80 to 150 times with a single change point and 30 to 45 times with ten), with nearly the same decoded paths. When the hidden state changes often, roughly more than once per five hundred observations, Viterbi is faster (see the [scaling study](#scaling-study)).
 
 > Mösching, A., Li, H. and Munk, A. (2026). Quick Adaptive Ternary Segmentation: An Efficient Decoding Procedure for Hidden Markov Models. *Journal of Computational and Graphical Statistics*, 35(2), 865–879. [doi:10.1080/10618600.2025.2572328](https://doi.org/10.1080/10618600.2025.2572328)
 
-The package also provides C++ implementations of the Viterbi algorithm, pointwise MAP (PMAP), the generalized risk-based classifier of [Lember and Koloydenko (2014)](https://dl.acm.org/doi/10.5555/2627435.2627436), and the K-segmentation approach of [Titsias, Holmes and Yau (2016)](https://doi.org/10.1080/01621459.2014.998762).
+The package also provides C++ implementations of the Viterbi algorithm, pointwise MAP (PMAP), the generalized risk-based classifier of [Lember and Koloydenko (2014)](https://jmlr.org/papers/v15/lember14a.html), and the K-segmentation approach of [Titsias, Holmes and Yau (2016)](https://doi.org/10.1080/01621459.2014.998762).
 
 ## Installation
 

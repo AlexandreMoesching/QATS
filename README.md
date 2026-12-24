@@ -19,7 +19,7 @@ a divide-and-conquer strategy with an adaptive ternary segmentation
 step. On long sequences with few change points this makes it much faster
 than Viterbi (at $n = 10^6$, 80 to 150 times with a single change point
 and 30 to 45 times with ten), with nearly the same decoded paths. When
-the hidden state changes often, roughly more than once per thousand
+the hidden state changes often, roughly more than once per five hundred
 observations, Viterbi is faster (see the [scaling
 study](#scaling-study)).
 
@@ -31,7 +31,7 @@ study](#scaling-study)).
 
 The package also provides C++ implementations of the Viterbi algorithm,
 pointwise MAP (PMAP), the generalized risk-based classifier of [Lember
-and Koloydenko (2014)](https://dl.acm.org/doi/10.5555/2627435.2627436),
+and Koloydenko (2014)](https://jmlr.org/papers/v15/lember14a.html),
 and the K-segmentation approach of [Titsias, Holmes and Yau
 (2016)](https://doi.org/10.1080/01621459.2014.998762).
 
