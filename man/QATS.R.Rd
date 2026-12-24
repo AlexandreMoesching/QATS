@@ -22,6 +22,11 @@ QATS.R(par, opts = list())
 \item{d0}{(integer ≥ 1) minimum window width (default 3)}
 \item{SS}{(integer matrix, n_segments × 2) optional initial partition; each row [l, r]}
 \item{rotate}{(logical) apply linear rotation adjustment (default FALSE)}
+\item{pairwise}{(logical, experimental) one 2-segment search per pair
+of states (default FALSE); see \code{\link[=qats]{qats()}}}
+\item{check}{(integer ≥ 0) grid size of the check before accepting a
+window as constant (default 256; 0 gives the algorithm of the
+article); see \code{\link[=qats]{qats()}}}
 }}
 }
 \value{
@@ -29,7 +34,7 @@ A list with
 \describe{
 \item{xx}{(integer vector length n) estimated hidden path}
 \item{logp}{(numeric) log-probability of \code{xx}}
-\item{time}{\code{difftime} object giving CPU time}
+\item{time}{\code{difftime} object giving the elapsed (wall-clock) time}
 }
 }
 \description{

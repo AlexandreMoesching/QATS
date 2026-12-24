@@ -1,0 +1,103 @@
+# R CMD check on the main platforms, plus a build with C++ assertions and
+# one with AddressSanitizer/UBSan to catch out-of-bounds accesses.
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+name: R-CMD-check
+
+permissions: read-all
+
+jobs:
+  R-CMD-check:
+    runs-on: ${{ matrix.config.os }}
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }})
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: macos-latest,   r: 'release'}
+          - {os: windows-latest, r: 'release'}
+          - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
+          - {os: ubuntu-latest,  r: 'release'}
+          - {os: ubuntu-latest,  r: 'oldrel-1'}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      NOT_CRAN: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          http-user-agent: ${{ matrix.config.http-user-agent }}
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
+          build_args: 'c("--no-manual", "--no-build-vignettes")'
+          args: 'c("--no-manual", "--as-cran")'
+      - name: Show the installation log
+        if: failure()
+        shell: bash
+        run: cat check/QATS.Rcheck/00install.out || true
+
+  assertions:
+    # Bounds checks of the standard library containers (no ABI change).
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      NOT_CRAN: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+      - name: Compile with assertions
+        run: |
+          mkdir -p ~/.R
+          echo "CXX17FLAGS = -O1 -g -D_GLIBCXX_ASSERTIONS -fno-omit-frame-pointer" >> ~/.R/Makevars
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          build_args: 'c("--no-manual", "--no-build-vignettes")'
+          args: 'c("--no-manual")'
+      - name: Show the installation log
+        if: failure()
+        run: cat check/QATS.Rcheck/00install.out || true
+
+  sanitizers:
+    # R built with clang and AddressSanitizer/UBSan (r-hub container).
+    runs-on: ubuntu-latest
+    container: ghcr.io/r-hub/containers/clang-asan:latest
+    continue-on-error: true
+    env:
+      NOT_CRAN: true
+      # Only testthat among the suggested packages is needed here
+      _R_CHECK_FORCE_SUGGESTS_: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        # libuv for the fs package, a dependency of testthat
+        run: apt-get update && apt-get install -y --no-install-recommends libuv1-dev
+      - name: Install dependencies
+        run: |
+          R -q -e 'install.packages(c("Rcpp", "RcppArmadillo", "testthat"))'
+          R -q -e 'stopifnot(requireNamespace("testthat", quietly = TRUE))'
+      - name: Build and check
+        run: |
+          R CMD build --no-build-vignettes --no-manual .
+          R CMD check --no-manual --no-build-vignettes QATS_*.tar.gz
+      - name: Show test output
+        if: always()
+        run: cat QATS.Rcheck/tests/testthat.Rout* || true

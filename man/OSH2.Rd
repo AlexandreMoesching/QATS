@@ -2,11 +2,20 @@
 % Please edit documentation in R/QATS.R
 \name{OSH2}
 \alias{OSH2}
-\title{1-dimensional optimistic search for H2}
+\title{Best 2-segment path on a window by optimistic search}
 \usage{
 OSH2(l, r, x0, par, opts)
 }
+\arguments{
+\item{l, r}{End points of the window}
+
+\item{x0}{State preceding the window}
+
+\item{par}{Prepared model parameters}
+
+\item{opts}{Validated options}
+}
 \description{
-1-dimensional optimistic search for H2
+Best 2-segment path on a window by optimistic search
 }
 \keyword{internal}

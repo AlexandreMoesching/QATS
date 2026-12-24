@@ -1,295 +1,178 @@
-#include "QATS.h"
+// R interface to the QATS core (qats_core.h). The model is passed as views on
+// the R objects, without copies.
+#include <Rcpp.h>
+#include <chrono>
+#include "qats_core.h"
 using namespace Rcpp;
-using namespace std::chrono;
 
-//' Quick Adaptive Ternary Segmentation, timing in C++
+namespace {
+
+qats::Model make_model(const NumericVector& logPi, const NumericMatrix& qq,
+                       const NumericMatrix& GG, const Nullable<IntegerMatrix>& ZZ,
+                       IntegerMatrix& ZZ_keep) {
+  qats::Model M;
+  M.n = GG.ncol();
+  M.m = GG.nrow();
+  if (M.n < 1 || M.m < 1) stop("GG must have at least one row and one column.");
+  if (logPi.size() != M.m || qq.nrow() != M.m || qq.ncol() != M.m)
+    stop("logPi, qq and GG have incompatible dimensions.");
+  M.logPi = logPi.begin();
+  M.qq = qq.begin();
+  M.GG = GG.begin();
+  if (ZZ.isNotNull()) {
+    ZZ_keep = IntegerMatrix(ZZ.get());
+    if (ZZ_keep.nrow() != M.m || ZZ_keep.ncol() != M.n)
+      stop("ZZ must have the dimensions of GG.");
+    M.ZZ = ZZ_keep.begin();
+  }
+  return M;
+}
+
+}  // namespace
+
+//' Quick Adaptive Ternary Segmentation, C++ core
 //'
-//' @param d0 Smallest search interval
-//' @param n_seeds Number of seeds for the optimistic search
-//' @param rotate Indicates whether or not the gain functions have to be rotated
-//' @param n_rep Number of repetition (for timing)
-//' @param n Length of the sequence
-//' @param m Cardinality of the state space
-//' @param logPi Log-initial distribution
-//' @param qq Log-transition probabilities
-//' @param GG Cumulative log-emission densities
-//' @param SS Initial partition
-//' @param UU Length of the initial partition
+//' @param logPi Log-initial distribution (length m)
+//' @param qq Log-transition matrix (m x m)
+//' @param GG Cumulative log-emission densities (m x n)
+//' @param ZZ Optional cumulative counts of zero emission densities (m x n);
+//'   when given, GG holds the cumulative sums of the finite terms only
+//' @param init_left Left end points (1-based, increasing, starting at 1) of the
+//'   initial partition
+//' @param d0 Smallest search interval of the optimistic search
+//' @param n_seeds Number of seeds of the alternating search for H3
+//' @param rotate Whether the searched functions are tilted
+//' @param n_rep Number of repetitions for timing; each starts from the
+//'   initial partition
+//' @param expand Whether to return the decoded path (and time its expansion)
+//' @param pairwise Search the 2-segment split separately for each ordered
+//'   pair of states (experimental)
+//' @param check Grid size of the check before accepting a window as constant
+//'   (0: no check, the algorithm of the article)
 //'
+//' @return A list with the left end points \code{left} and states
+//'   \code{state} (1-based) of the final partition, the log-probability
+//'   \code{logp} of the decoded path and its number \code{n_zero} of
+//'   zero-probability factors (\code{logp = -Inf} if positive), the time per
+//'   repetition in seconds
+//'   \code{time}, the number of windows examined \code{n_windows}, and, if
+//'   requested, the path \code{xx}.
 //' @keywords internal
 // [[Rcpp::export]]
-List QATS_timer_cpp(int d0, int n_seeds, bool rotate, int n_rep,
-                    int n, int m,
-                    const arma::vec& logPi, const arma::mat& qq,
-                    const arma::mat& GG, arma::ivec SS, int UU) {
-  // Preallocation
-  arma::ivec xx(n), zz(n);
-  SS.resize(n);
-  const par    params  = {m, logPi, qq, GG};
-  const opts   options = {d0, n_seeds, rotate};
-  // Get starting time point
-  auto start = high_resolution_clock::now();
-  // Do stuff
-  for (int i = 0; i < n_rep; i++) {
-    QATS_cpp(xx, zz, SS, UU, n, params, options);
+List qats_decode_cpp(const NumericVector& logPi, const NumericMatrix& qq,
+                     const NumericMatrix& GG, Nullable<IntegerMatrix> ZZ,
+                     const IntegerVector& init_left, int d0, int n_seeds,
+                     bool rotate, int n_rep, bool expand,
+                     bool pairwise = false, int check = 256) {
+  IntegerMatrix ZZ_keep;
+  const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
+  if (init_left.size() < 1 || init_left[0] != 1)
+    stop("init_left must start at 1.");
+  std::vector<int> left0(init_left.size());
+  for (R_xlen_t u = 0; u < init_left.size(); u++) {
+    left0[u] = init_left[u] - 1;
+    if (u > 0 && left0[u] <= left0[u - 1]) stop("init_left must increase.");
+    if (left0[u] >= M.n) stop("init_left must not exceed n.");
   }
-  // Get ending time point
-  auto stop = high_resolution_clock::now();
-  // Compute difference
-  duration<double>              time_s  = stop - start;
-  duration<double, std::micro>  time_ms = stop - start;
-  // Return
-  return List::create(Named("xx")      = xx + 1,
-                      Named("time")    = time_s.count()  / n_rep,
-                      Named("time_ms") = time_ms.count() / n_rep);
+  if (d0 < 1 || n_seeds < 1 || n_rep < 1) stop("d0, n_seeds and n_rep must be positive.");
+  qats::Options opts;
+  opts.d0 = d0;
+  opts.n_seeds = n_seeds;
+  opts.rotate = rotate;
+  opts.pairwise = pairwise;
+  if (check < 0) stop("check must be non-negative.");
+  opts.check = check;
+  qats::Workspace ws;
+  qats::Segmentation seg;
+  IntegerVector xx(expand ? M.n : 0);
+  const auto start = std::chrono::steady_clock::now();
+  for (int rep = 0; rep < n_rep; rep++) {
+    qats::decode(M, opts, left0, ws, seg);
+    if (expand) qats::expand(seg, M.n, xx.begin());
+  }
+  const auto stop_t = std::chrono::steady_clock::now();
+  const double time = std::chrono::duration<double>(stop_t - start).count() / n_rep;
+  IntegerVector left(seg.left.begin(), seg.left.end());
+  IntegerVector state(seg.state.begin(), seg.state.end());
+  List res = List::create(Named("left") = left + 1, Named("state") = state + 1,
+                          Named("logp") = seg.logp, Named("time") = time,
+                          Named("n_zero") = static_cast<double>(seg.n_zero),
+                          Named("n_windows") = static_cast<double>(seg.n_windows));
+  if (expand) res["xx"] = xx + 1;
+  return res;
 }
 
-void QATS_cpp(arma::ivec& xx, arma::ivec& zz, arma::ivec& SS, int& UU,
-              int n, const par& par, const opts& opts) {
-  // Declaration
-  int u = 0, du, k_star_n = 1;
-  kih tmp_1, tmp_2, tmp_3, tmp_star;
-  lrx0 win;
-  // While-loop
-  while (u < UU) {
-    // Set window parameters
-    win.l = SS[u];
-    win.r = ((u + 1) < UU) ? SS[u + 1] - 1 : n - 1;
-    du = win.r - win.l + 1;
-    if (u > 0) win.x0 = zz[u - 1];
-    // Look for a new change point
-    if (du == 1) {
-      tmp_star.h_star = R_NegInf;
-    } else if (du == 2) {
-      tmp_star.k_star[0] = win.r;
-      argH2_ref(tmp_star, win, par);
-      k_star_n = 1;
-    } else { // du >= 3
-      OSH2_cpp(tmp_2, win, par, opts);
-      OSH3_cpp(tmp_3, win, par, opts);
-      if (tmp_2.h_star > tmp_3.h_star) {
-        tmp_star = tmp_2;
-        k_star_n = 1;
-      } else {
-        tmp_star = tmp_3;
-        k_star_n = 2;
-      }
-    }
-    // Best constant path for comparison
-    argH1_ref(tmp_1, win, par);
-    // Update
-    if (tmp_star.h_star > tmp_1.h_star + 1e-7) {
-      // Shift existing entries right to make room
-      if (u < UU-1) {
-        for (int j = 1; j < (UU - u); j++) {
-          SS[UU - j + k_star_n] = SS[UU - j];
-          zz[UU - j + k_star_n] = zz[UU - j];
-        }
-      }
-      // Insert new change points and states
-      for (int j = 0; j < k_star_n; j++) SS[u + 1 + j] = tmp_star.k_star[j];
-      for (int j = 0; j <= k_star_n; j++) zz[u + j]    = tmp_star.i_star[j];
-      // Update UU
-      UU += k_star_n;
-    } else {
-      zz[u] = tmp_1.i_star[0];
-      u++;
-    }
+//' Log-probability of a path
+//'
+//' @param xx Path (1-based states, length n)
+//' @inheritParams qats_decode_cpp
+//' @return \eqn{\log P(X = x, Y = y)}
+//' @keywords internal
+// [[Rcpp::export]]
+double path_logp_cpp(const IntegerVector& xx, const NumericVector& logPi,
+                     const NumericMatrix& qq, const NumericMatrix& GG,
+                     Nullable<IntegerMatrix> ZZ = R_NilValue) {
+  IntegerMatrix ZZ_keep;
+  const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
+  if (xx.size() != M.n) stop("xx must have length n.");
+  std::vector<int> x(M.n);
+  for (int k = 0; k < M.n; k++) {
+    if (xx[k] < 1 || xx[k] > M.m) stop("xx must take values in 1, ..., m.");
+    x[k] = xx[k] - 1;
   }
-  // Reconstruct the full sequence from partition
-  rep_each_cpp(xx, zz, SS, UU, n);
+  return qats::path_logp(M, x.data());
 }
 
-void OSH2_cpp(kih& res, const lrx0& lrx0, const par& par, const opts& opts) {
-  int L, R, M, W;
-  const double nu = 0.5;
-  double HM, HW, a = 0.0;
-  kih tmp;
-  res.h_star = R_NegInf;
-  // Initialization
-  L = lrx0.l + 1;
-  R = lrx0.r;
-  M = (int)floor((L + nu * R) / (1 + nu));
-  if (opts.rotate && lrx0.l + 1 < lrx0.r) {
-    a = (H2(lrx0.r, lrx0, par) - H2(lrx0.l + 1, lrx0, par))
-        / (lrx0.r - lrx0.l - 1);
-  }
-  HM = H2(M, lrx0, par) - a * M;
-  // Narrow the search interval
-  while (R - L > opts.d0) {
-    bool right_larger = (R - M > M - L);
-    W = right_larger ? (int)ceil(R - nu * (R - M))
-                     : (int)ceil(L + nu * (M - L));
-    if (W == L || W == R) break;
-    HW = H2(W, lrx0, par) - a * W;
-    if (HW > HM) {
-      if (right_larger) L = M; else R = M;
-      M = W; HM = HW;
-    } else {
-      if (right_larger) R = W; else L = W;
-    }
-  }
-  // Full search on the final narrow interval
-  for (int k1 = L; k1 <= R; k1++) {
-    tmp = argH2(k1, lrx0, par);
-    if (tmp.h_star > res.h_star) res = tmp;
-  }
+//' Score maps on a window (for plots)
+//'
+//' @param l,r Window (0-based end points)
+//' @param x0 State preceding the window (0-based; unused if l = 0)
+//' @param m Number of states
+//' @inheritParams qats_decode_cpp
+//' @return H1 (scalar), H2 on the window (vector, NA where undefined) or H3 on
+//'   the window (matrix, NA where undefined)
+//' @name score_maps_cpp
+//' @keywords internal
+// [[Rcpp::export]]
+double H1_dbl_cpp(int l, int r, int x0, int m, const NumericVector& logPi,
+                  const NumericMatrix& qq, const NumericMatrix& GG,
+                  Nullable<IntegerMatrix> ZZ = R_NilValue) {
+  IntegerMatrix ZZ_keep;
+  const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
+  return qats::Zeros::logp(qats::arg_h1<qats::Zeros>(M, {l, r, x0}).h);
 }
 
-void OSH3_cpp(kih& res, const lrx0& lrx0, const par& par, const opts& opts) {
-  kih tmp;
-  res.h_star = R_NegInf;
-  if (lrx0.r - lrx0.l > opts.d0) {
-    for (int i = 1; i <= opts.n_seeds; i++) {
-      tmp.k_star[0] = -1;
-      tmp.k_star[1] = (int)floor(lrx0.l + 2
-        + (i * 1.0) / (opts.n_seeds + 1) * (lrx0.r - lrx0.l - 1.0));
-      OSH3_k0_cpp(tmp, lrx0, par, opts);
-      if (tmp.h_star > res.h_star) res = tmp;
-    }
-  } else {
-    // Full grid search for small intervals
-    for (int k1 = (lrx0.l + 1); k1 < lrx0.r; k1++) {
-      for (int k2 = (k1 + 1); k2 <= lrx0.r; k2++) {
-        tmp = argH3(k1, k2, lrx0, par);
-        if (tmp.h_star > res.h_star) res = tmp;
-      }
-    }
-  }
+//' @rdname score_maps_cpp
+// [[Rcpp::export]]
+NumericVector H2_vec_cpp(int l, int r, int x0, int m, const NumericVector& logPi,
+                         const NumericMatrix& qq, const NumericMatrix& GG,
+                         Nullable<IntegerMatrix> ZZ = R_NilValue) {
+  IntegerMatrix ZZ_keep;
+  const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
+  const qats::Window w{l, r, x0};
+  qats::Scratch<qats::Zeros> s;
+  s.resize(M.m);
+  NumericVector res(r - l + 1, NA_REAL);
+  for (int k = l + 1; k <= r; k++)
+    res[k - l] = qats::Zeros::logp(qats::arg_h2<qats::Zeros>(M, w, k, s).h);
+  return res;
 }
 
-void OSH3_k0_cpp(kih& tmp, const lrx0& lrx0, const par& par, const opts& opts) {
-  double h_new = R_NegInf, h_old = R_NegInf;
-  int tau = 0;
-  int v = 1, v0 = 20;
-  // Alternating horizontal and vertical coordinate searches
-  while (((h_old < h_new) && (v < v0)) || (v == 1)) {
-    h_old = h_new;
-    OSH3_k0_dir_cpp(tmp, tau, lrx0, par, opts);
-    // If on the diagonal, also optimise k -> H3(k, k+1)
-    if (tmp.k_star[0] + 1 == tmp.k_star[1]) {
-      OSH3_k0_diag_cpp(tmp, lrx0, par, opts);
-    }
-    h_new = tmp.h_star;
-    tau   = 1 - tau;
-    v++;
-  }
-  // Compute the final argmax for the selected change-point pair
-  argH3_ref(tmp, lrx0, par);
-}
-
-void OSH3_k0_dir_cpp(kih& tmp, int tau,
-                     const lrx0& lrx0, const par& par, const opts& opts) {
-  int L, R, M, W;
-  const double nu = 0.5;
-  double HM, HW, h_tmp, a = 0.0;
-  tmp.h_star = R_NegInf;
-
-  if (tau == 0) {
-    // Search over k1 with k2 fixed
-    L = lrx0.l + 1;
-    R = tmp.k_star[1] - 1;
-    M = (tmp.k_star[0] == -1) ? (int)floor((L + nu * R) / (1 + nu))
-                               : tmp.k_star[0];
-    if (opts.rotate && L < R) {
-      a = (H3(R, tmp.k_star[1], lrx0, par) - H3(L, tmp.k_star[1], lrx0, par))
-          / (R - L);
-    }
-    HM = H3(M, tmp.k_star[1], lrx0, par) - a * M;
-    while (R - L > opts.d0) {
-      bool right_larger = (R - M > M - L);
-      W = right_larger ? (int)ceil(R - nu * (R - M))
-                       : (int)ceil(L + nu * (M - L));
-      if (W == L || W == R) break;
-      HW = H3(W, tmp.k_star[1], lrx0, par) - a * W;
-      if (HW > HM) {
-        if (right_larger) L = M; else R = M;
-        M = W; HM = HW;
-      } else {
-        if (right_larger) R = W; else L = W;
-      }
-    }
-    for (int k1 = L; k1 <= R; k1++) {
-      h_tmp = H3(k1, tmp.k_star[1], lrx0, par);
-      if (h_tmp > tmp.h_star) { tmp.k_star[0] = k1; tmp.h_star = h_tmp; }
-    }
-  } else {
-    // Search over k2 with k1 fixed
-    L = tmp.k_star[0] + 1;
-    R = lrx0.r;
-    M = (tmp.k_star[1] == -1) ? (int)floor((L + nu * R) / (1 + nu))
-                               : tmp.k_star[1];
-    if (opts.rotate && L < R) {
-      a = (H3(tmp.k_star[0], R, lrx0, par) - H3(tmp.k_star[0], L, lrx0, par))
-          / (R - L);
-    }
-    HM = H3(tmp.k_star[0], M, lrx0, par) - a * M;
-    while (R - L > opts.d0) {
-      bool right_larger = (R - M > M - L);
-      W = right_larger ? (int)ceil(R - nu * (R - M))
-                       : (int)ceil(L + nu * (M - L));
-      if (W == L || W == R) break;
-      HW = H3(tmp.k_star[0], W, lrx0, par) - a * W;
-      if (HW > HM) {
-        if (right_larger) L = M; else R = M;
-        M = W; HM = HW;
-      } else {
-        if (right_larger) R = W; else L = W;
-      }
-    }
-    for (int k2 = L; k2 <= R; k2++) {
-      h_tmp = H3(tmp.k_star[0], k2, lrx0, par);
-      if (h_tmp > tmp.h_star) { tmp.k_star[1] = k2; tmp.h_star = h_tmp; }
-    }
-  }
-}
-
-void OSH3_k0_diag_cpp(kih& tmp,
-                      const lrx0& lrx0, const par& par, const opts& opts) {
-  int L, R, M, W;
-  const double nu = 0.5;
-  double HM, HW, h_tmp, a = 0.0;
-  tmp.h_star = R_NegInf;
-  // Search along the diagonal k -> H3(k, k+1)
-  L = lrx0.l + 1;
-  R = lrx0.r - 1;
-  M = tmp.k_star[0];
-  if (opts.rotate && L < R) {
-    a = (H3(lrx0.r - 1, lrx0.r,     lrx0, par)
-       - H3(lrx0.l + 1, lrx0.l + 2, lrx0, par)) / (R - L);
-  }
-  HM = H3(M, M + 1, lrx0, par) - a * M;
-  while (R - L > opts.d0) {
-    bool right_larger = (R - M > M - L);
-    W = right_larger ? (int)ceil(R - nu * (R - M))
-                     : (int)ceil(L + nu * (M - L));
-    if (W == L || W == R) break;
-    HW = H3(W, W + 1, lrx0, par) - a * W;
-    if (HW > HM) {
-      if (right_larger) L = M; else R = M;
-      M = W; HM = HW;
-    } else {
-      if (right_larger) R = W; else L = W;
-    }
-  }
-  for (int k1 = L; k1 <= R; k1++) {
-    h_tmp = H3(k1, k1 + 1, lrx0, par);
-    if (h_tmp > tmp.h_star) {
-      tmp.k_star = {k1, k1 + 1};
-      tmp.h_star = h_tmp;
-    }
-  }
-}
-
-void rep_each_cpp(arma::ivec& xx, const arma::ivec& zz, const arma::ivec& SS,
-                  int UU, int n) {
-  int jj = 0, du;
-  for (int i = 0; i < (UU - 1); i++) {
-    du = SS[i + 1] - SS[i];
-    xx.subvec(jj, jj + du - 1).fill(zz[i]);
-    jj += du;
-  }
-  // Last segment
-  du = n - SS[UU - 1];
-  xx.subvec(jj, jj + du - 1).fill(zz[UU - 1]);
+//' @rdname score_maps_cpp
+// [[Rcpp::export]]
+NumericMatrix H3_mat_cpp(int l, int r, int x0, int m, const NumericVector& logPi,
+                         const NumericMatrix& qq, const NumericMatrix& GG,
+                         Nullable<IntegerMatrix> ZZ = R_NilValue) {
+  IntegerMatrix ZZ_keep;
+  const qats::Model M = make_model(logPi, qq, GG, ZZ, ZZ_keep);
+  const qats::Window w{l, r, x0};
+  qats::Scratch<qats::Zeros> s;
+  s.resize(M.m);
+  const int d = r - l + 1;
+  NumericMatrix res(d, d);
+  std::fill(res.begin(), res.end(), NA_REAL);
+  for (int k1 = l + 1; k1 < r; k1++)
+    for (int k2 = k1 + 1; k2 <= r; k2++)
+      res(k1 - l, k2 - l) = qats::Zeros::logp(qats::arg_h3<qats::Zeros>(M, w, k1, k2, s).h);
+  return res;
 }

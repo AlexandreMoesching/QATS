@@ -81,7 +81,87 @@ void Viterbi_cpp(arma::ivec& xx,
   }
 }
 
+// ── Posterior marginals ──────────────────────────────────────────────────────
+
+namespace {
+
+// Smallest normaliser or posterior value that the scaled forward-backward pass
+// accepts. Above it, entries that underflowed to zero cannot change the result;
+// below it the pass is redone in log space.
+const double kTiny = 1e-280;
+
+// log(sum(exp(v[0..m-1]))); -Inf if every entry is -Inf
+inline double log_sum_exp(const double* v, int m) {
+  double mx = v[0];
+  for (int j = 1; j < m; j++) if (v[j] > mx) mx = v[j];
+  if (mx == -arma::datum::inf) return mx;
+  double s = 0.0;
+  for (int j = 0; j < m; j++) s += std::exp(v[j] - mx);
+  return mx + std::log(s);
+}
+
+} // namespace
+
+// Log posterior marginals log P(X_k = i | Y), by a forward-backward pass in
+// log space (O(n m^2) exponentials). Zero probabilities (-Inf entries) are
+// allowed; stops if the observations have probability zero.
+arma::mat log_smoothing(int n, int m,
+                        const arma::vec& logPi,
+                        const arma::mat& qq,
+                        const arma::mat& g_mseq) {
+  arma::mat la(m, n), lb(m, n);
+  std::vector<double> buf(m);
+  // Forward: la(., k) = log P(X_k = . | Y_1..Y_k)
+  for (int k = 0; k < n; k++) {
+    for (int i = 0; i < m; i++) {
+      double pred = logPi(i);
+      if (k > 0) {
+        for (int j = 0; j < m; j++) buf[j] = la(j, k - 1) + qq(j, i);
+        pred = log_sum_exp(buf.data(), m);
+      }
+      la(i, k) = pred + g_mseq(i, k);
+    }
+    const double c = log_sum_exp(la.colptr(k), m);
+    if (c == -arma::datum::inf) {
+      Rcpp::stop("The observations have probability zero under the model "
+                 "(from observation %d on).", k + 1);
+    }
+    la.col(k) -= c;
+  }
+  // Backward: lb(., k) = log P(Y_{k+1}..Y_n | X_k = .), up to a constant
+  lb.col(n - 1).zeros();
+  for (int k = n - 2; k >= 0; k--) {
+    for (int i = 0; i < m; i++) {
+      for (int j = 0; j < m; j++) buf[j] = qq(i, j) + g_mseq(j, k + 1) + lb(j, k + 1);
+      lb(i, k) = log_sum_exp(buf.data(), m);
+    }
+    lb.col(k) -= lb.col(k).max();   // finite, since P(Y) > 0
+  }
+  arma::mat lp = la + lb;
+  for (int k = 0; k < n; k++) lp.col(k) -= log_sum_exp(lp.colptr(k), m);
+  return lp;
+}
+
+// Emission densities scaled per observation, f(j, k) = exp(g(j, k) - max_i g(i, k)),
+// so that the largest is 1 (a column of zeros if every density is zero).
+// Posterior marginals do not depend on this scaling.
+arma::mat scaled_densities(const arma::mat& g_mseq) {
+  const int m = g_mseq.n_rows, n = g_mseq.n_cols;
+  arma::mat f(m, n);
+  for (int k = 0; k < n; k++) {
+    const double mx = g_mseq.col(k).max();
+    if (mx == -arma::datum::inf) { f.col(k).zeros(); continue; }
+    for (int j = 0; j < m; j++) f(j, k) = std::exp(g_mseq(j, k) - mx);
+  }
+  return f;
+}
+
 //' G-classifier
+//'
+//' Maximises C1 sum_k log P(X_k = x_k | Y) + C2 log P(X = x, Y)
+//' + C3 sum_k log P(X_k = x_k) + C4 log P(X = x) by dynamic programming
+//' (Lember and Koloydenko, 2014, eq. 18 and recursion 23). A term whose
+//' constant is 0 is left out.
 //'
 //' @param C1 Constant 1
 //' @param C2 Constant 2
@@ -93,7 +173,6 @@ void Viterbi_cpp(arma::ivec& xx,
 //' @param logPi Initial log-distribution
 //' @param pp Transition matrix
 //' @param qq Log-transition matrix
-//' @param f_mseq Densities of the emission distributions
 //' @param g_mseq Log-densities of the emission distributions
 //'
 //' @return Estimated sequence
@@ -103,105 +182,78 @@ arma::vec G_classifier_cpp(double C1, double C2, double C3, double C4,
                            int n, int m,
                            const arma::vec& Pi, const arma::vec& logPi,
                            const arma::mat& pp, const arma::mat& qq,
-                           const arma::mat& f_mseq, const arma::mat& g_mseq) {
-  double C24 = C2 + C4, C234 = C2 + C3 + C4;
-  arma::vec prob_x = Pi, tmp(m), xx(n);
-  arma::mat logprob_x(m, n), ppT = pp.t(), zeta(m, n), hh(m, n), rho(m, n);
-  // Marginal log-probabilities of each state at each time
-  logprob_x.col(0) = logPi;
-  if (n > 1) {
-    for (int k = 1; k < n; k++) {
-      prob_x = ppT * prob_x;
-      logprob_x.col(k) = log(prob_x);
-    }
-  }
-  if (C1 > 0) {
-    arma::mat alpha(m, n), alpha_bar(m, n);
-    arma::vec cc(n), beta_bar(m, arma::fill::ones);
-    // Forward pass
-    for (int j = 0; j < m; j++) tmp[j] = f_mseq(j, 0) * Pi(j);
-    cc[0] = 0.0; for (int j = 0; j < m; j++) cc[0] += tmp[j];
-    for (int j = 0; j < m; j++) alpha(j, 0) = tmp[j] / cc[0];
-    if (n > 1) {
-      for (int k = 1; k < n; k++) {
-        for (int i = 0; i < m; i++) {
-          double s = 0.0;
-          for (int j = 0; j < m; j++) s += pp(j, i) * alpha(j, k - 1);
-          tmp[i] = f_mseq(i, k) * s;
-        }
-        cc[k] = 0.0; for (int j = 0; j < m; j++) cc[k] += tmp[j];
-        for (int j = 0; j < m; j++) alpha(j, k) = tmp[j] / cc[k];
-      }
-    }
-    // Backward pass
-    for (int j = 0; j < m; j++) alpha_bar(j, n - 1) = alpha(j, n - 1);
-    if (n > 1) {
-      for (int k = n - 2; k >= 0; k--) {
-        for (int i = 0; i < m; i++) {
-          double s = 0.0;
-          for (int j = 0; j < m; j++) s += pp(i, j) * f_mseq(j, k) * beta_bar(j);
-          tmp[i] = s;
-        }
-        for (int j = 0; j < m; j++) beta_bar(j) = tmp[j] / cc[k + 1];
-        for (int j = 0; j < m; j++) alpha_bar(j, k) = beta_bar(j) * alpha(j, k);
-      }
-    }
-    hh         = C1 * log(alpha_bar)        + C2 * g_mseq        + C3   * logprob_x;
-    rho.col(0) = C1 * log(alpha_bar.col(0)) + C2 * g_mseq.col(0) + C234 * logprob_x.col(0);
-  } else {
-    hh         = C2 * g_mseq        + C3   * logprob_x;
-    rho.col(0) = C2 * g_mseq.col(0) + C234 * logprob_x.col(0);
-  }
-  // Last forward pass with combined score
-  if (n > 1) {
+                           const arma::mat& g_mseq) {
+  const double C24 = C2 + C4;
+  // Per-time scores gamma_k(j) = C1 log P(X_k = j | Y) + C2 log f_j(Y_k)
+  //                             + C3 log P(X_k = j)
+  arma::mat hh(m, n, arma::fill::zeros);
+  if (C1 > 0) hh += C1 * log_smoothing(n, m, logPi, qq, g_mseq);
+  if (C2 > 0) hh += C2 * g_mseq;
+  if (C3 > 0) {
+    // Prior marginals P(X_k = .), propagated by plain loops (no BLAS call)
+    arma::vec prob_x = Pi, next(m);
+    hh.col(0) += C3 * logPi;
     for (int k = 1; k < n; k++) {
       for (int i = 0; i < m; i++) {
-        int    best_j   = 0;
-        double best_val = rho(0, k - 1) + C24 * qq(0, i);
-        for (int j = 1; j < m; j++) {
-          const double val = rho(j, k - 1) + C24 * qq(j, i);
-          if (val > best_val) { best_val = val; best_j = j; }
-        }
-        zeta(i, k - 1) = best_j;
-        rho(i, k)      = best_val + hh(i, k);
+        double s = 0.0;
+        for (int j = 0; j < m; j++) s += pp(j, i) * prob_x(j);
+        next(i) = s;
       }
+      prob_x = next;
+      for (int i = 0; i < m; i++) hh(i, k) += C3 * std::log(prob_x(i));
     }
   }
-  // Backward pass
+  // Dynamic programming: delta_1(j) = (C2 + C4) log Pi_j + gamma_1(j),
+  // delta_k(j) = max_i [delta_{k-1}(i) + (C2 + C4) log p_ij] + gamma_k(j)
+  arma::mat rho(m, n), zeta(m, n);
+  rho.col(0) = hh.col(0);
+  if (C24 > 0) rho.col(0) += C24 * logPi;
+  for (int k = 1; k < n; k++) {
+    for (int i = 0; i < m; i++) {
+      int    best_j   = 0;
+      double best_val = rho(0, k - 1) + (C24 > 0 ? C24 * qq(0, i) : 0.0);
+      for (int j = 1; j < m; j++) {
+        const double val = rho(j, k - 1) + (C24 > 0 ? C24 * qq(j, i) : 0.0);
+        if (val > best_val) { best_val = val; best_j = j; }
+      }
+      zeta(i, k - 1) = best_j;
+      rho(i, k)      = best_val + hh(i, k);
+    }
+  }
+  // Backtracking
+  arma::vec xx(n);
   xx[n - 1] = rho.col(n - 1).index_max();
-  if (n > 1) {
-    for (int k = n - 2; k >= 0; k--) {
-      xx[k] = zeta(xx[k + 1], k);
-    }
-  }
+  for (int k = n - 2; k >= 0; k--) xx[k] = zeta(xx[k + 1], k);
   return xx + 1;
 }
 
 //' PMAP-classifier, timing in C++
 //'
+//' The scaled emission densities are computed before the timer starts.
+//'
 //' @param n_rep Number of repetitions (for timing)
 //' @param n Length of the observation sequence
 //' @param m Cardinality of the state space
 //' @param Pi Initial distribution
+//' @param logPi Initial log-distribution
 //' @param pp Transition matrix
-//' @param f_mseq Densities of the emission distributions
+//' @param qq Log-transition matrix
+//' @param g_mseq Log-densities of the emission distributions
 //'
 //' @return Estimated sequence
 //' @keywords internal
 // [[Rcpp::export]]
 List PMAP_timer_cpp(int n_rep,
                     int n, int m,
-                    const arma::vec& Pi,
-                    const arma::mat& pp,
-                    const arma::mat& f_mseq) {
+                    const arma::vec& Pi, const arma::vec& logPi,
+                    const arma::mat& pp, const arma::mat& qq,
+                    const arma::mat& g_mseq) {
+  const arma::mat f = scaled_densities(g_mseq);
   arma::ivec xx(n, arma::fill::zeros);
-  arma::mat alpha_hat(m, n), alpha_bar(m, n);
-  arma::mat  beta_hat(m, n),  beta_bar(m, n, arma::fill::ones);
-  arma::vec cc_inv(n);
+  arma::mat alpha_hat(m, n), beta_hat(m, n);
   auto start = high_resolution_clock::now();
   for (int i = 0; i < n_rep; i++) {
-    PMAP_cpp(xx, alpha_hat, alpha_bar, beta_hat, beta_bar, cc_inv,
-             n, m, Pi, pp, f_mseq);
+    PMAP_cpp(xx, alpha_hat, beta_hat, n, m, Pi, logPi, pp, qq, f, g_mseq);
   }
   auto stop = high_resolution_clock::now();
   duration<double>             time_s  = stop - start;
@@ -211,60 +263,51 @@ List PMAP_timer_cpp(int n_rep,
                       Named("time_ms") = time_ms.count() / n_rep);
 }
 
-//' PMAP-classifier
-//'
-//' @param n Length of the observation sequence
-//' @param m Cardinality of the state space
-//' @param Pi Initial distribution
-//' @param pp Transition matrix
-//' @param f_mseq Densities of the emission distributions
-//'
-//' @return Estimated sequence
-//' @keywords internal
-// [[Rcpp::export]]
-void PMAP_cpp(arma::ivec& xx,
-              arma::mat& alpha_hat,
-              arma::mat& alpha_bar,
-              arma::mat& beta_hat,
-              arma::mat& beta_bar,
-              arma::vec& cc_inv,
-              int n,
-              int m,
-              const arma::vec& Pi,
-              const arma::mat& pp,
-              const arma::mat& f_mseq) {
-  // Forward pass (scaled)
-  double c;
-  for (int j = 0; j < m; j++) alpha_bar(j, 0) = f_mseq(j, 0) * Pi(j);
-  c = 0.0; for (int j = 0; j < m; j++) c += alpha_bar(j, 0);
-  cc_inv[0] = c;
-  for (int j = 0; j < m; j++) alpha_hat(j, 0) = alpha_bar(j, 0) / c;
-  if (n > 1) {
-    for (int k = 1; k < n; k++) {
-      c = 0.0;
-      for (int i = 0; i < m; i++) {
-        double s = 0.0;
-        for (int j = 0; j < m; j++) s += pp(j, i) * alpha_hat(j, k - 1);
-        alpha_bar(i, k) = f_mseq(i, k) * s;
-        c += alpha_bar(i, k);
-      }
-      cc_inv[k] = c;
-      for (int i = 0; i < m; i++) alpha_hat(i, k) = alpha_bar(i, k) / c;
-    }
+// Scaled forward-backward pass for PMAP on the scaled densities f. The
+// forward variables are normalised to sum 1 and the backward variables to
+// maximum 1 at each step, so neither overflows. Returns false, without
+// finishing, if a normaliser or the largest posterior weight at some time is
+// below kTiny, where entries that underflowed to zero could matter.
+static bool pmap_scaled(arma::ivec& xx,
+                        arma::mat& alpha_hat,
+                        arma::mat& beta_hat,
+                        int n, int m,
+                        const arma::vec& Pi,
+                        const arma::mat& pp,
+                        const arma::mat& f) {
+  // Forward pass: alpha_hat(., k) = P(X_k = . | Y_1..Y_k)
+  double c = 0.0;
+  for (int i = 0; i < m; i++) {
+    alpha_hat(i, 0) = f(i, 0) * Pi(i);
+    c += alpha_hat(i, 0);
   }
-  // Backward pass (scaled); beta_bar[:, n-1] = 1 on entry
-  for (int j = 0; j < m; j++) beta_hat(j, n - 1) = beta_bar(j, n - 1) / cc_inv[n - 1];
-  if (n > 1) {
-    for (int k = n - 2; k >= 0; k--) {
-      for (int i = 0; i < m; i++) {
-        double s = 0.0;
-        for (int j = 0; j < m; j++) s += pp(i, j) * f_mseq(j, k + 1) * beta_hat(j, k + 1);
-        beta_bar(i, k) = s;
-      }
-      for (int i = 0; i < m; i++) beta_hat(i, k) = beta_bar(i, k) / cc_inv[k];
+  if (!(c > kTiny)) return false;
+  for (int i = 0; i < m; i++) alpha_hat(i, 0) /= c;
+  for (int k = 1; k < n; k++) {
+    c = 0.0;
+    for (int i = 0; i < m; i++) {
+      double s = 0.0;
+      for (int j = 0; j < m; j++) s += pp(j, i) * alpha_hat(j, k - 1);
+      alpha_hat(i, k) = f(i, k) * s;
+      c += alpha_hat(i, k);
     }
+    if (!(c > kTiny)) return false;
+    for (int i = 0; i < m; i++) alpha_hat(i, k) /= c;
   }
-  // Pointwise MAP (single-pass argmax, no temporary vector)
+  // Backward pass: beta_hat(., k) proportional to P(Y_{k+1}..Y_n | X_k = .)
+  for (int i = 0; i < m; i++) beta_hat(i, n - 1) = 1.0;
+  for (int k = n - 2; k >= 0; k--) {
+    double d = 0.0;
+    for (int i = 0; i < m; i++) {
+      double s = 0.0;
+      for (int j = 0; j < m; j++) s += pp(i, j) * f(j, k + 1) * beta_hat(j, k + 1);
+      beta_hat(i, k) = s;
+      if (s > d) d = s;
+    }
+    if (!(d > kTiny)) return false;
+    for (int i = 0; i < m; i++) beta_hat(i, k) /= d;
+  }
+  // Pointwise maximum of the posterior, proportional to alpha_hat * beta_hat
   for (int k = 0; k < n; k++) {
     int    best_j   = 0;
     double best_val = alpha_hat(0, k) * beta_hat(0, k);
@@ -272,8 +315,25 @@ void PMAP_cpp(arma::ivec& xx,
       const double val = alpha_hat(j, k) * beta_hat(j, k);
       if (val > best_val) { best_val = val; best_j = j; }
     }
+    if (!(best_val > kTiny)) return false;
     xx[k] = best_j;
   }
+  return true;
+}
+
+// PMAP-classifier: xx[k] = argmax_i P(X_k = i | Y) (0-based states).
+// Runs the scaled pass on the scaled densities f, and the pass in log space
+// on g_mseq when the scaled one could be inaccurate.
+void PMAP_cpp(arma::ivec& xx,
+              arma::mat& alpha_hat,
+              arma::mat& beta_hat,
+              int n, int m,
+              const arma::vec& Pi, const arma::vec& logPi,
+              const arma::mat& pp, const arma::mat& qq,
+              const arma::mat& f, const arma::mat& g_mseq) {
+  if (pmap_scaled(xx, alpha_hat, beta_hat, n, m, Pi, pp, f)) return;
+  const arma::mat lp = log_smoothing(n, m, logPi, qq, g_mseq);
+  for (int k = 0; k < n; k++) xx[k] = lp.col(k).index_max();
 }
 
 //' K-segmentation
@@ -303,7 +363,7 @@ arma::mat K_segmentation_cpp(int K_max, int n, int m,
     for (int k = 1; k < n; k++) {
       for (int i = 0; i < m; i++) {
         for (int s = 0; s < K_max; s++) {
-          curr_max = R_NegInf; i_max = m; s_max = K_max;
+          curr_max = R_NegInf; i_max = i; s_max = s;
           for (int j = 0; j < m; j++) {
             t = (j == i) ? s : s - 1;
             tmp = (t >= 0) ? gamma(j, k-1, t) + qq(j, i) : R_NegInf;

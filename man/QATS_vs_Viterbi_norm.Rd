@@ -15,7 +15,8 @@ QATS_vs_Viterbi_norm(
   n_seeds,
   rotate,
   n_rep,
-  n_sim
+  n_sim,
+  check = 256L
 )
 }
 \arguments{
@@ -40,6 +41,9 @@ QATS_vs_Viterbi_norm(
 \item{n_rep}{Number of repetitions (for timing)}
 
 \item{n_sim}{Number of simulations}
+
+\item{check}{Grid size of the check before accepting a window as constant
+(default 256; 0 gives the algorithm of the article)}
 }
 \value{
 A list containing estimation times and errors for both QATS and
@@ -48,3 +52,4 @@ Viterbi
 \description{
 Generate a sample and estimate paths using QATS and Viterbi
 }
+\keyword{internal}

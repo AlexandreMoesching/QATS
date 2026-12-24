@@ -5,7 +5,7 @@ NULL
 
 ## usethis namespace: start
 #' @importFrom Rcpp sourceCpp
-#' @import ggplot2
+#' @importFrom utils globalVariables
 ## usethis namespace: end
 NULL
 
@@ -242,11 +242,13 @@ V_measure <- function(xx.0, xx.1) {
 #' @param xx.1 Estimated vector
 #' @param p Number indicating which l-norm should be computed
 #'
-#' @return lp-norm of xx.0 - xx.1
+#' @return For `p > 0`, the normalised lp-distance
+#'   `(mean(abs(xx.0 - xx.1)^p))^(1/p)` (for `p = 2`, the root mean squared
+#'   error); for `p = 0`, the misclassification rate `mean(xx.0 != xx.1)`.
 #' @export
 lp_norm <- function(xx.0, xx.1, p) {
   if (p > 0) {
-    return((sum(abs(xx.0 - xx.1)^p))^(1 / p) / length(xx.0))
+    return(mean(abs(xx.0 - xx.1)^p)^(1 / p))
   } else {
     return(sum(xx.1 != xx.0) / length(xx.0))
   }

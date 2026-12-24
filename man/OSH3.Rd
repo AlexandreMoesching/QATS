@@ -2,11 +2,21 @@
 % Please edit documentation in R/QATS.R
 \name{OSH3}
 \alias{OSH3}
-\title{2-dimensional optimistic search for H3}
+\title{Best 3-segment path on a window}
 \usage{
 OSH3(l, r, x0, par, opts)
 }
+\arguments{
+\item{l, r}{End points of the window}
+
+\item{x0}{State preceding the window}
+
+\item{par}{Prepared model parameters}
+
+\item{opts}{Validated options}
+}
 \description{
-2-dimensional optimistic search for H3
+Alternating searches from \code{opts$n.seeds} seeds on windows longer than
+\code{opts$d0 + 1}, and a full search otherwise.
 }
 \keyword{internal}

@@ -24,6 +24,17 @@ Estimated sequence, its probability and estimation time
 G-classifier, R version
 }
 \details{
+The generalized risk-based classifier of Lember and Koloydenko (2014,
+eq. 18) returns a path \eqn{x} that maximises
+\deqn{C_1 \sum_k \log P(X_k = x_k \mid Y) + C_2 \log P(X = x, Y)
+  + C_3 \sum_k \log P(X_k = x_k) + C_4 \log P(X = x),}
+found by dynamic programming (their recursion 23). The constants must be
+non-negative and not all zero; a term whose constant is 0 is left out, so
+zero probabilities in it do not matter. The posterior marginals
+\eqn{P(X_k = i \mid Y)} (needed when \code{C1 > 0}) are computed in log space,
+so they stay accurate when emission densities underflow; the observations
+must then have positive probability under the model.
+
 Special cases depending on the constants:
 \itemize{
 \item C1 = C3 = C4 = 0: Viterbi
@@ -32,4 +43,10 @@ Special cases depending on the constants:
 \item C1 = C2 = C4 = 0: marginal prior mode
 \item C1 = C3 = 0: generalized Viterbi
 }
+}
+\references{
+Lember, J. and Koloydenko, A. A. (2014). Bridging Viterbi and
+posterior decoding: a generalized risk approach to hidden path inference
+based on hidden Markov models. \emph{Journal of Machine Learning Research},
+15, 1-58.
 }

@@ -4,7 +4,7 @@
 \alias{G_classifier_cpp}
 \title{G-classifier}
 \usage{
-G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, f_mseq, g_mseq)
+G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, g_mseq)
 }
 \arguments{
 \item{C1}{Constant 1}
@@ -27,14 +27,17 @@ G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, f_mseq, g_mseq)
 
 \item{qq}{Log-transition matrix}
 
-\item{f_mseq}{Densities of the emission distributions}
-
 \item{g_mseq}{Log-densities of the emission distributions}
 }
 \value{
 Estimated sequence
 }
 \description{
-G-classifier
+Maximises C1 sum_k log P(X_k = x_k | Y) + C2 log P(X = x, Y)
+\itemize{
+\item C3 sum_k log P(X_k = x_k) + C4 log P(X = x) by dynamic programming
+(Lember and Koloydenko, 2014, eq. 18 and recursion 23). A term whose
+constant is 0 is left out.
+}
 }
 \keyword{internal}

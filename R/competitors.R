@@ -43,7 +43,7 @@ Viterbi.R <- function(par) {
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -70,13 +70,69 @@ Viterbi.CPP <- function(par, n.rep = 1) {
   res <- Viterbi_timer_cpp(n.rep, n, m, logPi, qq, g_mseq)
 
   # Compute path probability
-  logp <- G0(c(res$xx), par)
+  logp <- .path_logp(c(res$xx), par)
   return(list(
     xx = c(res$xx),
     logp = logp,
     time = res$time,
     time_ms = res$time_ms
   ))
+}
+
+# ── Helpers for the G-classifier and PMAP ────────────────────────────────────
+
+# Checks the constants of the G-classifier: finite, non-negative, not all zero
+# (Lember and Koloydenko, 2014, eq. 18).
+.check_G_constants <- function(C1, C2, C3, C4) {
+  C <- c(C1, C2, C3, C4)
+  if (!is.numeric(C) || length(C) != 4L || anyNA(C) || any(!is.finite(C)) ||
+      any(C < 0) || sum(C) == 0) {
+    stop("C1, C2, C3 and C4 must be single finite non-negative numbers, ",
+         "not all zero.")
+  }
+  invisible(TRUE)
+}
+
+# Log emission densities of a model (g_mseq, or log(f_mseq) if absent)
+.log_emissions <- function(par) {
+  g <- par$g_mseq
+  if (is.null(g)) g <- log(par$f_mseq)
+  if (is.null(g) || anyNA(g) || any(g == Inf)) {
+    stop("par$g_mseq (or par$f_mseq) is needed, without NA, NaN or +Inf.")
+  }
+  g
+}
+
+# Log posterior marginals log P(X_k = i | Y) (m x n) by a forward-backward pass
+# in log space; R counterpart of log_smoothing() in competitors.cpp.
+.log_smoothing_R <- function(logPi, qq, g) {
+  m <- nrow(g)
+  n <- ncol(g)
+  lse <- function(v) {
+    mx <- max(v)
+    if (mx == -Inf) mx else mx + log(sum(exp(v - mx)))
+  }
+  lse_cols <- function(A) apply(A, 2L, lse)
+  la <- lb <- matrix(0, m, n)
+  for (k in seq_len(n)) {
+    # (la[j, k - 1] + qq[j, i]) summed over j in log space, for each i
+    a <- (if (k == 1L) logPi else lse_cols(la[, k - 1L] + qq)) + g[, k]
+    c <- lse(a)
+    if (c == -Inf) {
+      stop("The observations have probability zero under the model ",
+           "(from observation ", k, " on).")
+    }
+    la[, k] <- a - c
+  }
+  if (n > 1L) {
+    for (k in (n - 1L):1L) {
+      # qq[i, j] + g[j, k + 1] + lb[j, k + 1] summed over j, for each i
+      b <- lse_cols(t(qq) + (g[, k + 1L] + lb[, k + 1L]))
+      lb[, k] <- b - max(b)
+    }
+  }
+  lp <- la + lb
+  lp - rep(apply(lp, 2L, lse), each = m)
 }
 
 #' G-classifier, R version
@@ -88,6 +144,17 @@ Viterbi.CPP <- function(par, n.rep = 1) {
 #' @param C4 Constant 4
 #'
 #' @details
+#' The generalized risk-based classifier of Lember and Koloydenko (2014,
+#' eq. 18) returns a path \eqn{x} that maximises
+#' \deqn{C_1 \sum_k \log P(X_k = x_k \mid Y) + C_2 \log P(X = x, Y)
+#'   + C_3 \sum_k \log P(X_k = x_k) + C_4 \log P(X = x),}
+#' found by dynamic programming (their recursion 23). The constants must be
+#' non-negative and not all zero; a term whose constant is 0 is left out, so
+#' zero probabilities in it do not matter. The posterior marginals
+#' \eqn{P(X_k = i \mid Y)} (needed when `C1 > 0`) are computed in log space,
+#' so they stay accurate when emission densities underflow; the observations
+#' must then have positive probability under the model.
+#'
 #' Special cases depending on the constants:
 #' \itemize{
 #'   \item C1 = C3 = C4 = 0: Viterbi
@@ -97,95 +164,57 @@ Viterbi.CPP <- function(par, n.rep = 1) {
 #'   \item C1 = C3 = 0: generalized Viterbi
 #' }
 #'
+#' @references Lember, J. and Koloydenko, A. A. (2014). Bridging Viterbi and
+#'   posterior decoding: a generalized risk approach to hidden path inference
+#'   based on hidden Markov models. *Journal of Machine Learning Research*,
+#'   15, 1-58.
+#'
 #' @return Estimated sequence, its probability and estimation time
 #' @export
 G_classifier.R <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
-  # Load some variables
+  .check_G_constants(C1, C2, C3, C4)
   m <- par$m
-  mseq <- par$mseq
   n <- par$n
   Pi <- par$Pi
   logPi <- par$logPi
   pp <- par$pp
   qq <- par$qq
-  f_mseq <- par$f_mseq
-  g_mseq <- par$g_mseq
+  g <- .log_emissions(par)
 
   # Start timer
   time <- Sys.time()
 
-  # Pre-computing some useful quantities
-  logprob_x <- matrix(0, nrow = m, ncol = n)
-  logprob_x[, 1] <- logPi
-  prob_x <- Pi
-  if (n > 1) {
-    for (k in 2:n) {
-      prob_x <- t(pp) %*% prob_x
-      logprob_x[, k] <- log(prob_x)
+  # Per-time scores C1 log P(X_k = j | Y) + C2 log f_j(Y_k) + C3 log P(X_k = j)
+  hh <- matrix(0, nrow = m, ncol = n)
+  if (C1 > 0) hh <- hh + C1 * .log_smoothing_R(logPi, qq, g)
+  if (C2 > 0) hh <- hh + C2 * g
+  if (C3 > 0) {
+    prob_x <- Pi
+    hh[, 1] <- hh[, 1] + C3 * logPi
+    for (k in seq_len(n)[-1]) {
+      prob_x <- c(t(pp) %*% prob_x)
+      hh[, k] <- hh[, k] + C3 * log(prob_x)
     }
   }
 
-  if (C1 > 0) {
-    # >>>>>> (1) First pass forward
-    cc <- rep(0, n)
-    alpha <- matrix(0, nrow = m, ncol = n)
-    tmp <- f_mseq[, 1] * Pi
-    cc[1] <- sum(tmp)
-    alpha[, 1] <- tmp / cc[1]
-    if (n > 1) {
-      for (k in 2:n) {
-        for (i in mseq) {
-          tmp[i] <- f_mseq[i, k] * sum(pp[, i] * alpha[, k - 1])
-        }
-        cc[k] <- sum(tmp)
-        alpha[, k] <- tmp / cc[k]
-      }
-    }
-
-    # <<<<<< (1) First pass backward
-    tmp <- rep(0, m)
-    beta_bar <- rep(1, m)
-    alpha_bar <- matrix(0, nrow = m, ncol = n)
-    alpha_bar[, n] <- alpha[, n]
-    if (n > 1) {
-      for (k in (n - 1):1) {
-        for (i in mseq) {
-          tmp[i] <- sum(pp[i, ] * f_mseq[, k] * beta_bar)
-        }
-        beta_bar <- tmp / cc[k + 1]
-        alpha_bar[, k] <- beta_bar * alpha[, k]
-      }
-    }
-  }
-
-  # >>>>>> (2) Last pass forward
+  # Dynamic programming with weight C2 + C4 on the log transition probabilities
   C24 <- C2 + C4
-  C234 <- C2 + C3 + C4
-  tmp <- rep(0, m)
-  zeta <- matrix(0, nrow = m, ncol = n)
-  if (C1 > 0) {
-    hh <- C1 * log(alpha_bar) + C2 * g_mseq + C3 * logprob_x
-    rho <- C1 * log(alpha_bar[, 1]) + C2 * g_mseq[, 1] + C234 * logprob_x[, 1]
-  } else {
-    hh <- C2 * g_mseq + C3 * logprob_x
-    rho <- C2 * g_mseq[, 1] + C234 * logprob_x[, 1]
-  }
+  W <- if (C24 > 0) C24 * qq else matrix(0, m, m)
+  rho <- hh[, 1] + (if (C24 > 0) C24 * logPi else 0)
+  zeta <- matrix(0L, nrow = m, ncol = n)
   rho.new <- rho
-  if (n > 1) {
-    for (k in 2:n) {
-      for (i in mseq) {
-        tmp <- rho + C24 * qq[, i]
-        zeta[i, k - 1] <- which.max(tmp)
-        rho.new[i] <- max(tmp) + hh[i, k]
-      }
-      rho <- rho.new
+  for (k in seq_len(n)[-1]) {
+    for (i in seq_len(m)) {
+      tmp <- rho + W[, i]
+      zeta[i, k - 1] <- which.max(tmp)
+      rho.new[i] <- max(tmp) + hh[i, k]
     }
+    rho <- rho.new
   }
-  zeta[, n] <- which.max(rho)
 
-  # <<<<<< (2) Last pass backward
-  xx <- rep(0, n)
-  xx[n] <- zeta[1, n]
+  # Backtracking
+  xx <- rep(0L, n)
+  xx[n] <- which.max(rho)
   if (n > 1) {
     for (k in (n - 1):1) {
       xx[k] <- zeta[xx[k + 1], k]
@@ -196,7 +225,7 @@ G_classifier.R <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -213,34 +242,31 @@ G_classifier.R <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
 #' @param C4 Constant 4
 #'
 #' @inherit G_classifier.R details
+#' @inherit G_classifier.R references
 #'
 #' @return Estimated sequence, its probability and estimation time
 #' @export
 G_classifier.CPP <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
-  # Load some variables
+  .check_G_constants(C1, C2, C3, C4)
   m <- par$m
   n <- par$n
   Pi <- par$Pi
   logPi <- par$logPi
   pp <- par$pp
   qq <- par$qq
-  f_mseq <- par$f_mseq
-  g_mseq <- par$g_mseq
+  g <- .log_emissions(par)
 
   # Start timer
   time <- Sys.time()
 
   # Start estimation
-  xx <- c(G_classifier_cpp(
-    C1, C2, C3, C4, n, m,
-    Pi, logPi, pp, qq, f_mseq, g_mseq
-  ))
+  xx <- c(G_classifier_cpp(C1, C2, C3, C4, n, m, Pi, logPi, pp, qq, g))
 
   # Stop timer
   time <- difftime(Sys.time(), time, units = "secs")
 
   # Compute path probability
-  logp <- G0(xx, par)
+  logp <- .path_logp(xx, par)
   return(list(
     xx = xx,
     logp = logp,
@@ -253,21 +279,29 @@ G_classifier.CPP <- function(par, C1 = 0, C2 = 1, C3 = 0, C4 = 0) {
 #' @param par Model parameters
 #' @param n.rep Number of repetition (for timing)
 #'
+#' @details
+#' Returns, at each time \eqn{k}, a state maximising the posterior
+#' probability \eqn{P(X_k = i \mid Y)}. The forward-backward pass starts from
+#' the log emission densities, scaled at each time so that the largest
+#' density is 1, which keeps it accurate when the densities themselves
+#' underflow (an observation far from the mean of every state). Whenever a
+#' normaliser of this pass is too small for its result to be trusted, the
+#' posterior is computed again in log space. The observations must have
+#' positive probability under the model. The reported time is that of the
+#' forward-backward pass, without the scaling of the densities.
+#'
 #' @return Estimated sequence, its probability and estimation time
 #' @export
 PMAP.CPP <- function(par, n.rep = 1) {
-  # Load some variables
   m <- par$m
   n <- par$n
-  Pi <- par$Pi
-  pp <- par$pp
-  f_mseq <- par$f_mseq
+  g <- .log_emissions(par)
 
   # Start estimation
-  res <- PMAP_timer_cpp(n.rep, n, m, Pi, pp, f_mseq)
+  res <- PMAP_timer_cpp(n.rep, n, m, par$Pi, par$logPi, par$pp, par$qq, g)
 
   # Compute path probability
-  logp <- G0(c(res$xx), par)
+  logp <- .path_logp(c(res$xx), par)
   return(list(
     xx = c(res$xx),
     logp = logp,
@@ -308,8 +342,8 @@ K_segmentation.R <- function(par, K_max = NULL) {
     for (i in mseq) {
       for (s in Kseq) {
         curr.max <- -Inf
-        i.max <- NA
-        s.max <- NA
+        i.max <- i  # valid placeholders if every candidate is -Inf
+        s.max <- s
         tmp <- -Inf
         for (j in mseq) {
           t <- ifelse(j == i, s, s - 1)
@@ -353,7 +387,7 @@ K_segmentation.R <- function(par, K_max = NULL) {
   # Compute path probability
   logp <- rep(0, K_max)
   for (K in Kseq) {
-    logp[K] <- G0(xx[K, ], par)
+    logp[K] <- .path_logp(xx[K, ], par)
   }
   return(list(
     xx = xx,
@@ -397,7 +431,7 @@ K_segmentation.CPP <- function(par, K_max = NULL) {
   # Compute path probability
   logp <- rep(0, K_max)
   for (K in Kseq) {
-    logp[K] <- G0(xx[K, ], par)
+    logp[K] <- .path_logp(xx[K, ], par)
   }
   return(list(
     xx = xx,

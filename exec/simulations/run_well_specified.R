@@ -1,23 +1,36 @@
 # run_well_specified.R — Well-specified HMM simulation study.
 #
 # Compares Viterbi, PMAP, and QATS across a grid of (m, sigma, n, K) settings.
-# Each parallel task runs ONE simulation via the C++ compare_norm() function,
-# giving optimal load balancing across workers.
+# Each task runs ONE simulation via the C++ compare_norm() function.
+#
+# Accuracy and run time are measured in two separate runs:
+#   * "accuracy": all n_sim replications, in parallel. Times are not kept,
+#     because parallel workers compete for cores, caches and memory
+#     bandwidth (and, on Apple silicon, may run on efficiency cores).
+#   * "timing": fewer replications, run one at a time on an otherwise idle
+#     machine, each timed over n_rep repetitions (timing_reps(n)).
+#
+# QATS runs with the package default check = 256 (set check = 0 in
+# run_well_specified() for the algorithm of the article).
 #
 # Usage:
 #   cd exec/simulations
-#   Rscript run_well_specified.R
+#   Rscript run_well_specified.R accuracy [cores]
+#   Rscript run_well_specified.R timing
 #
 # Output:
-#   data/well_specified_<timestamp>.parquet
+#   data/well_specified_<mode>_<timestamp>.parquet
 
 source("helpers.R")
 
-run_well_specified <- function(cores   = 9,
-                               n_sim   = 1e3,
+run_well_specified <- function(mode    = c("accuracy", "timing"),
+                               cores   = 7,
+                               n_sim   = if (mode == "accuracy") 1e3 else 100,
                                d0      = 3,
                                n_seeds = 3,
-                               rotate  = FALSE) {
+                               rotate  = FALSE,
+                               check   = 256) {
+  mode <- match.arg(mode)
   design <- build_grid(
     m_vals     = c(2, 3, 5),
     sigma_vals = c(0.1, 1.0),
@@ -27,7 +40,7 @@ run_well_specified <- function(cores   = 9,
     mutate(
       pp_offdiag = K / ((n - 1) * (m - 1)),
       pp_diag    = 1 - K / (n - 1),
-      n_rep      = timing_reps(n)
+      n_rep      = if (mode == "timing") timing_reps(n) else 1L
     )
 
   message(nrow(design), " tasks | ",
@@ -35,7 +48,7 @@ run_well_specified <- function(cores   = 9,
           n_distinct(design$sigma), " sigma values x ",
           n_distinct(design$n), " sequence lengths")
 
-  plan(multisession, workers = cores)
+  if (mode == "timing") plan(sequential) else plan(multisession, workers = cores)
   on.exit({
     plan(sequential)
     close_stale_connections()
@@ -58,13 +71,13 @@ run_well_specified <- function(cores   = 9,
 
         res <- compare_norm(
           n, m, Pi, pp, 1:m, rep(sigma, m),
-          d0, n_seeds, rotate, n_rep, n_sim = 1L
+          d0, n_seeds, rotate, n_rep, n_sim = 1L, check = check
         )
 
         p()
 
         tibble(
-          n = n, m = m, K = K, sigma = sigma, rep = rep,
+          n = n, m = m, K = K, sigma = sigma, rep = rep, check = check,
           time_Viterbi = res$res_Vit[1, 1],
           l0_Viterbi   = res$res_Vit[1, 2],
           l1_Viterbi   = res$res_Vit[1, 3],
@@ -84,7 +97,8 @@ run_well_specified <- function(cores   = 9,
   })
 
   dir.create("data", showWarnings = FALSE)
-  file_out <- sprintf("data/well_specified_%s.parquet",
+  if (mode == "accuracy") results <- select(results, -starts_with("time_"))
+  file_out <- sprintf("data/well_specified_%s_%s.parquet", mode,
                        format(Sys.time(), "%Y%m%d_%H%M%S"))
   write_parquet(results, file_out)
   message("Saved ", nrow(results), " rows -> ", file_out)
@@ -92,4 +106,10 @@ run_well_specified <- function(cores   = 9,
   invisible(results)
 }
 
-run_well_specified()
+args <- commandArgs(trailingOnly = TRUE)
+mode <- if (length(args) >= 1) args[1] else "accuracy"
+if (length(args) >= 2) {
+  run_well_specified(mode, cores = as.integer(args[2]))
+} else {
+  run_well_specified(mode)
+}

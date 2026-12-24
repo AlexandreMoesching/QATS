@@ -4,7 +4,7 @@
 \alias{PMAP_timer_cpp}
 \title{PMAP-classifier, timing in C++}
 \usage{
-PMAP_timer_cpp(n_rep, n, m, Pi, pp, f_mseq)
+PMAP_timer_cpp(n_rep, n, m, Pi, logPi, pp, qq, g_mseq)
 }
 \arguments{
 \item{n_rep}{Number of repetitions (for timing)}
@@ -15,14 +15,18 @@ PMAP_timer_cpp(n_rep, n, m, Pi, pp, f_mseq)
 
 \item{Pi}{Initial distribution}
 
+\item{logPi}{Initial log-distribution}
+
 \item{pp}{Transition matrix}
 
-\item{f_mseq}{Densities of the emission distributions}
+\item{qq}{Log-transition matrix}
+
+\item{g_mseq}{Log-densities of the emission distributions}
 }
 \value{
 Estimated sequence
 }
 \description{
-PMAP-classifier, timing in C++
+The scaled emission densities are computed before the timer starts.
 }
 \keyword{internal}

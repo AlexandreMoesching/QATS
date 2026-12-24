@@ -4,14 +4,12 @@
 \alias{.parse_SS}
 \title{Validate and normalise the SS / UU initial-partition fields}
 \usage{
-.parse_SS(opts, par, cpp = FALSE)
+.parse_SS(opts, par)
 }
 \arguments{
 \item{opts}{Opts list (already validated by .validate_opts).}
 
 \item{par}{HMM parameter list.}
-
-\item{cpp}{Logical; if TRUE, return C++-style 0-based left endpoints.}
 }
 \value{
 A list with elements \code{SS} and \code{UU}.

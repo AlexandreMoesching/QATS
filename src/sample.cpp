@@ -11,7 +11,7 @@ int SampleFromCumsumProbVec(int m, const arma::rowvec& CumsumProbVec) {
       break;
     }
   }
-  return res;
+  return (res < m) ? res : m - 1;  // guard against rounding in the last cumsum
 }
 
 par0 sample_norm_HMM_cpp(int n, int m,

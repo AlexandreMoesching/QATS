@@ -14,7 +14,9 @@ lp_norm(xx.0, xx.1, p)
 \item{p}{Number indicating which l-norm should be computed}
 }
 \value{
-lp-norm of xx.0 - xx.1
+For \code{p > 0}, the normalised lp-distance
+\code{(mean(abs(xx.0 - xx.1)^p))^(1/p)} (for \code{p = 2}, the root mean squared
+error); for \code{p = 0}, the misclassification rate \code{mean(xx.0 != xx.1)}.
 }
 \description{
 lp norm
