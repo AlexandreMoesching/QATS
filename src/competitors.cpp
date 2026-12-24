@@ -190,12 +190,17 @@ arma::vec G_classifier_cpp(double C1, double C2, double C3, double C4,
   if (C1 > 0) hh += C1 * log_smoothing(n, m, logPi, qq, g_mseq);
   if (C2 > 0) hh += C2 * g_mseq;
   if (C3 > 0) {
-    arma::vec prob_x = Pi;
-    const arma::mat ppT = pp.t();
+    // Prior marginals P(X_k = .), propagated by plain loops (no BLAS call)
+    arma::vec prob_x = Pi, next(m);
     hh.col(0) += C3 * logPi;
     for (int k = 1; k < n; k++) {
-      prob_x = ppT * prob_x;
-      hh.col(k) += C3 * arma::log(prob_x);
+      for (int i = 0; i < m; i++) {
+        double s = 0.0;
+        for (int j = 0; j < m; j++) s += pp(j, i) * prob_x(j);
+        next(i) = s;
+      }
+      prob_x = next;
+      for (int i = 0; i < m; i++) hh(i, k) += C3 * std::log(prob_x(i));
     }
   }
   // Dynamic programming: delta_1(j) = (C2 + C4) log Pi_j + gamma_1(j),

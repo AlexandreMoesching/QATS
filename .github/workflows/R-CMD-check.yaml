@@ -44,6 +44,10 @@ jobs:
           upload-snapshots: true
           build_args: 'c("--no-manual", "--no-build-vignettes")'
           args: 'c("--no-manual", "--as-cran")'
+      - name: Show the installation log
+        if: failure()
+        shell: bash
+        run: cat check/QATS.Rcheck/00install.out || true
 
   assertions:
     # Bounds checks of the standard library containers (no ABI change).
@@ -68,6 +72,9 @@ jobs:
         with:
           build_args: 'c("--no-manual", "--no-build-vignettes")'
           args: 'c("--no-manual")'
+      - name: Show the installation log
+        if: failure()
+        run: cat check/QATS.Rcheck/00install.out || true
 
   sanitizers:
     # R built with clang and AddressSanitizer/UBSan (r-hub container).
@@ -76,10 +83,17 @@ jobs:
     continue-on-error: true
     env:
       NOT_CRAN: true
+      # Only testthat among the suggested packages is needed here
+      _R_CHECK_FORCE_SUGGESTS_: false
     steps:
       - uses: actions/checkout@v4
+      - name: Install system libraries
+        # libuv for the fs package, a dependency of testthat
+        run: apt-get update && apt-get install -y --no-install-recommends libuv1-dev
       - name: Install dependencies
-        run: R -q -e 'install.packages(c("Rcpp", "RcppArmadillo", "testthat"))'
+        run: |
+          R -q -e 'install.packages(c("Rcpp", "RcppArmadillo", "testthat"))'
+          R -q -e 'stopifnot(requireNamespace("testthat", quietly = TRUE))'
       - name: Build and check
         run: |
           R CMD build --no-build-vignettes --no-manual .
